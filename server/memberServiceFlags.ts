@@ -11,7 +11,7 @@ export type MemberServiceFlags = {
 
 export function getMemberServiceFlags(environment: NodeJS.ProcessEnv = process.env): MemberServiceFlags {
   const enabled = environment.MEMBER_SERVICE_ENABLED === undefined
-    ? environment.NODE_ENV !== "production"
+    ? true
     : isExplicitlyEnabled(environment.MEMBER_SERVICE_ENABLED);
 
   return {

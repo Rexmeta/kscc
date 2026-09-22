@@ -133,7 +133,7 @@ test("organization categories keep the public and admin contract in order", () =
   assert.equal(isExecutiveManagementCategory("secretary_office"), false);
 });
 
-test("member service flags honor explicit disablement and development defaults", () => {
+test("member service flags honor explicit disablement and released defaults", () => {
   const disabled = getMemberServiceFlags({
     NODE_ENV: "development",
     MEMBER_SERVICE_ENABLED: "false",
@@ -155,8 +155,8 @@ test("member service flags honor explicit disablement and development defaults",
 
   const productionDefaults = getMemberServiceFlags({ NODE_ENV: "production" });
   assert.deepEqual(productionDefaults, {
-    enabled: false,
-    directory: false,
+    enabled: true,
+    directory: true,
     recommendation: false,
     connections: false,
     opportunities: false,
