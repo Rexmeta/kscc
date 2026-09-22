@@ -5509,11 +5509,10 @@ test(
       const pageTwo = await request(`/api/member-service/v1/directory?q=${query}&page=2&limit=1`);
       assert.equal(pageTwo.status, 200);
       assert.equal(pageTwo.body.organizations.length, 1);
-      const fallbackDetail = await request(
+      const publicDetail = await request(
         `/api/member-service/v1/directory/${visibleOne.id}?lang=en`,
       );
-      assert.equal(fallbackDetail.status, 200);
-      assert.equal(fallbackDetail.body.name, `한국어 기관 ${suffix}`);
+      assert.equal(publicDetail.status, 404);
 
       assert.equal(
         (await request(`/api/member-service/v1/directory/${expired.id}`)).status,
@@ -5537,7 +5536,7 @@ test(
       );
       assert.equal(
         (await request("/api/member-service/v1/directory/not-a-uuid")).status,
-        400,
+        404,
       );
       assert.equal(
         (await request(`/api/member-service/v1/directory?q=${query}&limit=51`)).status,
