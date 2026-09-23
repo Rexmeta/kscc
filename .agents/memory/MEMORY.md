@@ -21,3 +21,4 @@
 - [Database ACL seed readiness](database-acl-seeds.md) — operator permission route tests require the matching ACL seed to exist in the development database.
 - [Stale login session cookies](stale-login-session-cookies.md) — session-establishing requests must not be blocked by CSRF checks triggered only by an old auth cookie.
 - [Member-service seed imports](member-service-seed-import.md) — validate the workbook itself; stage every source row and require review before any public projection.
+- [Production directory baseline](production-directory-baseline.md) — publish-time data overwrite may leave production empty; restore only the approved baseline when the directory has no rows.

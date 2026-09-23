@@ -7,6 +7,7 @@ import { isDatabaseReady } from "./db";
 import { registerHealthRoutes } from "./health";
 import { registerSeoRoutes } from "./seo";
 import { startScheduledPublicationWorker } from "./scheduledPublications";
+import { ensureKoreaChinaDirectory } from "./ensureKoreaChinaDirectory";
 import {
   emitOperationalEvent,
   getCorrelationId,
@@ -71,6 +72,13 @@ app.use(express.json({ limit: "2mb" }));
 app.use(express.urlencoded({ extended: false, limit: "100kb" }));
 
 (async () => {
+  const restoredOrganizations = await ensureKoreaChinaDirectory();
+  if (restoredOrganizations > 0) {
+    console.info("[member-service] restored approved directory", {
+      organizations: restoredOrganizations,
+    });
+  }
+
   const server = await registerRoutes(app);
   registerSeoRoutes(app);
 
