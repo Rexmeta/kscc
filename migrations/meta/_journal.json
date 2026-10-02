@@ -92,6 +92,13 @@
       "when": 1789660800004,
       "tag": "0011_consolidate_korea_china_categories",
       "breakpoints": true
+    },
+    {
+      "idx": 13,
+      "version": "7",
+      "when": 1790899200001,
+      "tag": "0012_member_code_of_conduct",
+      "breakpoints": true
     }
   ]
 }

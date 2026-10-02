@@ -6,15 +6,26 @@ import { Table, TableBody, TableCell, TableHead, TableHeader, TableRow } from '@
 import { ChevronLeft, ChevronRight } from 'lucide-react';
 import { Edit } from 'lucide-react';
 import PageEditModal from '@/components/PageEditModal';
+import { MemberCodeOfConductEditModal } from '@/components/admin/MemberCodeOfConductEditModal';
+import { MEMBER_CODE_OF_CONDUCT_SLUG } from '@shared/memberCodeOfConduct';
 import type { PostWithTranslations } from '@shared/schema';
 import { useAdminPageTranslationHistory, useAdminPosts } from '@/hooks/useAdminData';
 import { QueryState } from '@/components/QueryState';
 import { AdminFilterBar } from '../AdminFilterBar';
 import { AdminListPagination } from '../AdminListPagination';
 
-export function PagesTab({ activeTab, canEdit }: { activeTab: string; canEdit: boolean }) {
+export function PagesTab({
+  activeTab,
+  canEdit,
+  canPublish,
+}: {
+  activeTab: string;
+  canEdit: boolean;
+  canPublish: boolean;
+}) {
   const [selectedPage, setSelectedPage] = useState<PostWithTranslations | null>(null);
   const [pageEditModalOpen, setPageEditModalOpen] = useState(false);
+  const [codeOfConductModalOpen, setCodeOfConductModalOpen] = useState(false);
   const [historyPage, setHistoryPage] = useState(1);
   const [page, setPage] = useState(1);
   const [searchInput, setSearchInput] = useState('');
@@ -98,14 +109,18 @@ export function PagesTab({ activeTab, canEdit }: { activeTab: string; canEdit: b
                     {translation?.excerpt || '페이지 설명 없음'}
                   </p>
                 </div>
-                 {canEdit && (
+                  {(page.slug === MEMBER_CODE_OF_CONDUCT_SLUG ? canPublish : canEdit) && (
                    <div className="flex space-x-2">
                      <Button
                        size="sm"
                        variant="outline"
                        onClick={() => {
                          setSelectedPage(page);
-                         setPageEditModalOpen(true);
+                          if (page.slug === MEMBER_CODE_OF_CONDUCT_SLUG) {
+                            setCodeOfConductModalOpen(true);
+                          } else {
+                            setPageEditModalOpen(true);
+                          }
                        }}
                         data-testid={page.slug === 'home' ? 'button-edit-page-home' : `button-edit-page-${page.id}`}
                      >
@@ -200,14 +215,27 @@ export function PagesTab({ activeTab, canEdit }: { activeTab: string; canEdit: b
       </Card>
 
       {selectedPage && (
-        <PageEditModal
-          isOpen={pageEditModalOpen}
-          onClose={() => {
-            setPageEditModalOpen(false);
-            setSelectedPage(null);
-          }}
-          page={selectedPage}
-        />
+        <>
+          {selectedPage.slug === MEMBER_CODE_OF_CONDUCT_SLUG ? (
+            <MemberCodeOfConductEditModal
+              isOpen={codeOfConductModalOpen}
+              onClose={() => {
+                setCodeOfConductModalOpen(false);
+                setSelectedPage(null);
+              }}
+              page={selectedPage}
+            />
+          ) : (
+            <PageEditModal
+              isOpen={pageEditModalOpen}
+              onClose={() => {
+                setPageEditModalOpen(false);
+                setSelectedPage(null);
+              }}
+              page={selectedPage}
+            />
+          )}
+        </>
       )}
     </TabsContent>
   );

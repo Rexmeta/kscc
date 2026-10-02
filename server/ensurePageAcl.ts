@@ -15,6 +15,12 @@ const PAGE_PERMISSIONS = [
     action: "update",
     description: "정적 페이지 수정",
   },
+  {
+    key: "member_code_of_conduct.publish",
+    resource: "member_code_of_conduct",
+    action: "publish",
+    description: "회원 행동강령 게시",
+  },
 ] as const;
 
 async function main() {

@@ -130,9 +130,9 @@ export const consentEvidence = pgTable("consent_evidence", {
     sql`(("user_id" IS NOT NULL)::integer + ("inquiry_id" IS NOT NULL)::integer) = 1`,
   ),
   purposeSubject: check(
-    "consent_evidence_purpose_subject_check",
+    "consent_evidence_account_policy_purpose_check",
     sql`(
-      ("purpose" IN ('account_terms', 'account_privacy') AND "user_id" IS NOT NULL AND "inquiry_id" IS NULL)
+      ("purpose" IN ('account_terms', 'account_privacy', 'account_code_of_conduct', 'account_code_of_conduct_procedure') AND "user_id" IS NOT NULL AND "inquiry_id" IS NULL)
       OR ("purpose" = 'inquiry_privacy' AND "user_id" IS NULL AND "inquiry_id" IS NOT NULL)
     )`,
   ),
@@ -142,6 +142,19 @@ export const consentEvidence = pgTable("consent_evidence", {
     .on(table.inquiryId, table.purpose, table.policyVersion),
   subjectDateIdx: index("consent_evidence_subject_date_idx")
     .on(table.userId, table.inquiryId, table.consentedAt),
+}));
+
+export const memberCodeOfConductVersions = pgTable("member_code_of_conduct_versions", {
+  id: uuid("id").primaryKey().default(sql`gen_random_uuid()`),
+  version: integer("version").notNull(),
+  title: text("title").notNull(),
+  content: text("content").notNull(),
+  publishedBy: uuid("published_by").references(() => users.id, { onDelete: "set null" }),
+  publishedAt: timestamp("published_at", { withTimezone: true }).notNull().defaultNow(),
+}, (table) => ({
+  versionUnique: uniqueIndex("member_code_of_conduct_versions_version_unique").on(table.version),
+  publishedAtIdx: index("member_code_of_conduct_versions_published_at_idx").on(table.publishedAt.desc()),
+  versionPositive: check("member_code_of_conduct_versions_version_positive_check", sql`${table.version} > 0`),
 }));
 
 export const consentEvidenceAccessLog = pgTable("consent_evidence_access_log", {
@@ -720,6 +733,7 @@ export type UserProfileDto = Pick<
   "id" | "email" | "name" | "role" | "userType" | "weixin" | "createdAt"
 >;
 export type ConsentEvidence = typeof consentEvidence.$inferSelect;
+export type MemberCodeOfConductVersion = typeof memberCodeOfConductVersions.$inferSelect;
 export type ConsentEvidenceAccessLogEntry = Pick<
   typeof consentEvidenceAccessLog.$inferSelect,
   "id" | "adminUserId" | "subjectType" | "subjectId" | "action" | "accessedAt" |

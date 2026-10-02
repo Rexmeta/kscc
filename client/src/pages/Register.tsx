@@ -1,5 +1,7 @@
 import { useState } from 'react';
+import { useEffect, useRef } from 'react';
 import { Link, useLocation } from 'wouter';
+import { useQuery } from '@tanstack/react-query';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -13,6 +15,17 @@ import { useAuth } from '@/hooks/useAuth';
 import { useToast } from '@/hooks/use-toast';
 import { t } from '@/lib/i18n';
 import { submitRegistration } from '@/lib/registerFlow';
+import { apiRequest } from '@/lib/queryClient';
+import { PrivacyPolicyContent } from '@/pages/Privacy';
+import { TermsPolicyContent } from '@/pages/Terms';
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from '@/components/ui/dialog';
 import {
   CURRENT_PRIVACY_POLICY_VERSION,
   CURRENT_TERMS_VERSION,
@@ -31,12 +44,21 @@ const companySchema = z.object({
   contactPhone: z.string().optional(),
   termsAccepted: z.boolean().refine(val => val, '이용약관에 동의해주세요'),
   privacyAccepted: z.boolean().refine(val => val, '개인정보 처리방침에 동의해주세요'),
+  codeOfConductRead: z.boolean().refine(val => val, '회원 행동강령 전문을 먼저 확인해주세요'),
+  codeOfConductAccepted: z.boolean().refine(val => val, '회원 행동강령 전문 확인에 동의해주세요'),
+  codeOfConductProcedureAccepted: z.boolean().refine(val => val, '행동강령 위반 처리 절차에 동의해주세요'),
 }).refine((data) => data.password === data.confirmPassword, {
   message: "비밀번호가 일치하지 않습니다",
   path: ["confirmPassword"],
 });
 
 type RegisterForm = z.infer<typeof companySchema>;
+type MemberCodeOfConduct = {
+  version: number;
+  title: string;
+  content: string;
+  publishedAt: string;
+};
 
 export default function RegisterPage() {
   const [userType, setUserType] = useState<'staff' | 'company'>('staff');
@@ -45,8 +67,20 @@ export default function RegisterPage() {
   const [, setLocation] = useLocation();
   const { register: registerUser, startWechatLogin } = useAuth();
   const { toast } = useToast();
+  const [isCodeOfConductOpen, setIsCodeOfConductOpen] = useState(false);
+  const [openLegalPolicy, setOpenLegalPolicy] = useState<'terms' | 'privacy' | null>(null);
+  const [hasReachedCodeOfConductEnd, setHasReachedCodeOfConductEnd] = useState(false);
+  const codeOfConductContentRef = useRef<HTMLDivElement>(null);
+  const codeOfConductQuery = useQuery<MemberCodeOfConduct>({
+    queryKey: ['/api/policies/member-code-of-conduct'],
+    queryFn: async () => {
+      const response = await apiRequest('GET', '/api/policies/member-code-of-conduct');
+      return response.json();
+    },
+    retry: false,
+  });
 
-  const { register, handleSubmit, setError, setValue, watch, formState: { errors, isSubmitting } } = useForm<RegisterForm>({
+  const { register, handleSubmit, setError, setValue, watch, clearErrors, formState: { errors, isSubmitting } } = useForm<RegisterForm>({
     resolver: zodResolver(companySchema),
     defaultValues: {
       name: '',
@@ -59,8 +93,35 @@ export default function RegisterPage() {
       contactPhone: '',
       termsAccepted: false,
       privacyAccepted: false,
+      codeOfConductRead: false,
+      codeOfConductAccepted: false,
+      codeOfConductProcedureAccepted: false,
     },
   });
+  const [confirmedPolicyVersion, setConfirmedPolicyVersion] = useState<number>();
+
+  useEffect(() => {
+    const version = codeOfConductQuery.data?.version;
+    if (!version || confirmedPolicyVersion === version) return;
+    setConfirmedPolicyVersion(version);
+    setValue('codeOfConductRead', false);
+    setValue('codeOfConductAccepted', false);
+    setValue('codeOfConductProcedureAccepted', false);
+    clearErrors([
+      'codeOfConductRead',
+      'codeOfConductAccepted',
+      'codeOfConductProcedureAccepted',
+    ]);
+    setHasReachedCodeOfConductEnd(false);
+  }, [codeOfConductQuery.data?.version, confirmedPolicyVersion, setValue, clearErrors]);
+
+  useEffect(() => {
+    if (!isCodeOfConductOpen || !codeOfConductContentRef.current) return;
+    const content = codeOfConductContentRef.current;
+    setHasReachedCodeOfConductEnd(
+      content.scrollHeight <= content.clientHeight + 4,
+    );
+  }, [isCodeOfConductOpen, codeOfConductQuery.data?.content]);
 
   const handleTabChange = (value: string) => {
     setUserType(value as 'staff' | 'company');
@@ -68,7 +129,10 @@ export default function RegisterPage() {
 
   const onSubmit = async (data: RegisterForm) => {
     await submitRegistration({
-      data,
+      data: {
+        ...data,
+        codeOfConductPolicyVersion: codeOfConductQuery.data?.version,
+      },
       userType,
       registerUser: registerUser,
       toast,
@@ -269,7 +333,15 @@ export default function RegisterPage() {
                        data-testid="checkbox-terms"
                      />
                      <Label htmlFor="termsAccepted" className="text-sm font-normal leading-relaxed">
-                       <a href="/terms" target="_blank" rel="noopener noreferrer" className="text-primary hover:underline">이용약관</a>에 동의합니다. (필수)
+                        <button
+                          type="button"
+                          className="text-primary hover:underline"
+                          aria-haspopup="dialog"
+                          onClick={() => setOpenLegalPolicy('terms')}
+                          data-testid="button-open-terms-policy"
+                        >
+                          이용약관
+                        </button>에 동의합니다. (필수)
                      </Label>
                    </div>
                    {errors.termsAccepted && (
@@ -284,12 +356,82 @@ export default function RegisterPage() {
                        data-testid="checkbox-registration-privacy"
                      />
                      <Label htmlFor="privacyAccepted" className="text-sm font-normal leading-relaxed">
-                       <a href="/privacy" target="_blank" rel="noopener noreferrer" className="text-primary hover:underline">개인정보 처리방침</a>에 동의합니다. (필수)
+                        <button
+                          type="button"
+                          className="text-primary hover:underline"
+                          aria-haspopup="dialog"
+                          onClick={() => setOpenLegalPolicy('privacy')}
+                          data-testid="button-open-privacy-policy"
+                        >
+                          개인정보 처리방침
+                        </button>에 동의합니다. (필수)
                      </Label>
                    </div>
                    {errors.privacyAccepted && (
                      <p id="error-registration-privacy" role="alert" className="text-sm text-destructive">{errors.privacyAccepted.message}</p>
                    )}
+                    <div className="space-y-2 border-t border-border pt-3">
+                      <div className="flex flex-wrap items-center justify-between gap-2">
+                        <p className="text-sm font-medium">KSCC 회원 행동강령 및 윤리규정 (필수)</p>
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          onClick={() => setIsCodeOfConductOpen(true)}
+                          disabled={!codeOfConductQuery.data}
+                          data-testid="button-read-code-of-conduct"
+                        >
+                          {codeOfConductQuery.isLoading
+                            ? '전문 불러오는 중...'
+                            : codeOfConductQuery.data
+                              ? `전문 확인 · 버전 ${codeOfConductQuery.data.version}`
+                              : '전문을 불러올 수 없습니다'}
+                        </Button>
+                      </div>
+                      {codeOfConductQuery.isError && (
+                        <div role="alert" className="flex items-center justify-between gap-2 text-sm text-destructive">
+                          <span>행동강령을 불러오지 못해 가입할 수 없습니다.</span>
+                          <Button type="button" size="sm" variant="outline" onClick={() => codeOfConductQuery.refetch()}>
+                            다시 시도
+                          </Button>
+                        </div>
+                      )}
+                      <div className="flex items-start gap-2">
+                        <Checkbox
+                          id="codeOfConductAccepted"
+                          disabled={!watch('codeOfConductRead') || !codeOfConductQuery.data}
+                          checked={watch('codeOfConductAccepted')}
+                          onCheckedChange={(checked) => setValue('codeOfConductAccepted', checked === true, { shouldValidate: true })}
+                          aria-describedby={errors.codeOfConductAccepted ? 'error-registration-code-of-conduct' : undefined}
+                          data-testid="checkbox-code-of-conduct"
+                        />
+                        <Label htmlFor="codeOfConductAccepted" className="text-sm font-normal leading-relaxed">
+                          행동강령 전문을 확인하고 준수하는 데 동의합니다. (필수)
+                        </Label>
+                      </div>
+                      {errors.codeOfConductAccepted && (
+                        <p id="error-registration-code-of-conduct" role="alert" className="text-sm text-destructive">{errors.codeOfConductAccepted.message}</p>
+                      )}
+                      <div className="flex items-start gap-2">
+                        <Checkbox
+                          id="codeOfConductProcedureAccepted"
+                          checked={watch('codeOfConductProcedureAccepted')}
+                          disabled={!codeOfConductQuery.data}
+                          onCheckedChange={(checked) => setValue('codeOfConductProcedureAccepted', checked === true, { shouldValidate: true })}
+                          aria-describedby={errors.codeOfConductProcedureAccepted ? 'error-registration-code-of-conduct-procedure' : undefined}
+                          data-testid="checkbox-code-of-conduct-procedure"
+                        />
+                        <Label htmlFor="codeOfConductProcedureAccepted" className="text-sm font-normal leading-relaxed">
+                          행동강령 위반 시 신고·조사·소명·심의·결정 및 이의신청 절차에 동의합니다. (필수)
+                        </Label>
+                      </div>
+                      {errors.codeOfConductProcedureAccepted && (
+                        <p id="error-registration-code-of-conduct-procedure" role="alert" className="text-sm text-destructive">{errors.codeOfConductProcedureAccepted.message}</p>
+                      )}
+                      {!watch('codeOfConductRead') && codeOfConductQuery.data && (
+                        <p className="text-xs text-muted-foreground">전문 확인 버튼을 눌러 내용을 끝까지 읽은 뒤 동의할 수 있습니다.</p>
+                      )}
+                    </div>
                    <p className="text-xs text-muted-foreground">
                      정책 버전 {CURRENT_TERMS_VERSION} / 시행일 {POLICY_EFFECTIVE_DATE}
                      <span className="sr-only"> 개인정보 처리방침 버전 {CURRENT_PRIVACY_POLICY_VERSION}</span>
@@ -305,6 +447,87 @@ export default function RegisterPage() {
                   {isSubmitting ? '가입 중...' : t('auth.register.submit')}
                 </Button>
               </form>
+
+                <Dialog
+                  open={openLegalPolicy !== null}
+                  onOpenChange={(open) => {
+                    if (!open) setOpenLegalPolicy(null);
+                  }}
+                >
+                  <DialogContent className="max-h-[90vh] max-w-3xl">
+                    <DialogHeader>
+                      <DialogTitle>
+                        {openLegalPolicy === 'terms' ? '이용약관' : '개인정보 처리방침'}
+                      </DialogTitle>
+                      <DialogDescription>
+                        가입에 필요한 정책 전문입니다. 내용을 확인한 뒤 닫기 버튼을 눌러주세요.
+                      </DialogDescription>
+                    </DialogHeader>
+                    <div
+                      className="max-h-[65vh] overflow-y-auto overflow-x-hidden px-1"
+                      data-testid={`content-registration-${openLegalPolicy ?? 'policy'}`}
+                    >
+                      {openLegalPolicy === 'terms' ? (
+                        <TermsPolicyContent />
+                      ) : openLegalPolicy === 'privacy' ? (
+                        <PrivacyPolicyContent />
+                      ) : null}
+                    </div>
+                    <DialogFooter>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        onClick={() => setOpenLegalPolicy(null)}
+                        data-testid="button-close-legal-policy"
+                      >
+                        닫기
+                      </Button>
+                    </DialogFooter>
+                  </DialogContent>
+                </Dialog>
+
+                <Dialog open={isCodeOfConductOpen} onOpenChange={setIsCodeOfConductOpen}>
+                  <DialogContent className="max-h-[90vh] max-w-3xl">
+                    <DialogHeader>
+                      <DialogTitle>{codeOfConductQuery.data?.title || '회원 행동강령 및 윤리규정'}</DialogTitle>
+                      <DialogDescription>
+                        게시 버전 {codeOfConductQuery.data?.version}. 전문을 끝까지 확인한 뒤 확인 버튼을 누르세요.
+                      </DialogDescription>
+                    </DialogHeader>
+                    <div
+                      ref={codeOfConductContentRef}
+                      role="region"
+                      aria-label="회원 행동강령 전문"
+                      tabIndex={0}
+                      onScroll={(event) => {
+                        const element = event.currentTarget;
+                        if (element.scrollTop + element.clientHeight >= element.scrollHeight - 8) {
+                          setHasReachedCodeOfConductEnd(true);
+                        }
+                      }}
+                      className="max-h-[60vh] overflow-y-auto rounded-md border bg-muted/20 p-4 text-sm leading-7 whitespace-pre-wrap"
+                      data-testid="content-code-of-conduct"
+                    >
+                      {codeOfConductQuery.data?.content}
+                    </div>
+                    <DialogFooter>
+                      <Button type="button" variant="outline" onClick={() => setIsCodeOfConductOpen(false)}>
+                        닫기
+                      </Button>
+                      <Button
+                        type="button"
+                        disabled={!hasReachedCodeOfConductEnd || !codeOfConductQuery.data}
+                        onClick={() => {
+                          setValue('codeOfConductRead', true, { shouldValidate: true });
+                          setIsCodeOfConductOpen(false);
+                        }}
+                        data-testid="button-confirm-code-of-conduct-read"
+                      >
+                        전문을 확인했습니다
+                      </Button>
+                    </DialogFooter>
+                  </DialogContent>
+                </Dialog>
 
                <div className="relative my-5">
                  <div className="absolute inset-0 flex items-center">

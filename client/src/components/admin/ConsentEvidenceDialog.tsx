@@ -1,4 +1,5 @@
 import { useQuery } from '@tanstack/react-query';
+import { useEffect, useState } from 'react';
 import { Download, FileCheck } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import {
@@ -29,6 +30,8 @@ type ConsentEvidenceResponse = {
 const purposeLabels: Record<string, string> = {
   account_terms: '이용약관',
   account_privacy: '개인정보 처리방침',
+  account_code_of_conduct: '회원 행동강령 전문 확인',
+  account_code_of_conduct_procedure: '행동강령 위반 처리 절차',
   inquiry_privacy: '문의 개인정보 처리방침',
 };
 
@@ -58,6 +61,10 @@ export function ConsentEvidenceDialog({
   onOpenChange: (open: boolean) => void;
 }) {
   const { toast } = useToast();
+  const [selectedConductVersion, setSelectedConductVersion] = useState<number | null>(null);
+  useEffect(() => {
+    if (!open) setSelectedConductVersion(null);
+  }, [open]);
   const path = evidencePath(subjectType, subjectId);
   const evidenceQuery = useQuery<ConsentEvidenceResponse>({
     queryKey: [path],
@@ -66,6 +73,23 @@ export function ConsentEvidenceDialog({
       return response.json();
     },
     enabled: open,
+  });
+  const policyVersionPath = selectedConductVersion === null
+    ? ''
+    : `/api/admin/policies/member-code-of-conduct/versions/${selectedConductVersion}`;
+  const policyVersionQuery = useQuery<{
+    version: number;
+    title: string;
+    content: string;
+    publishedAt: string;
+    publishedByName: string;
+  }>({
+    queryKey: [policyVersionPath],
+    queryFn: async () => {
+      const response = await apiRequest('GET', policyVersionPath);
+      return response.json();
+    },
+    enabled: selectedConductVersion !== null,
   });
 
   const handleExport = async () => {
@@ -99,9 +123,9 @@ export function ConsentEvidenceDialog({
             {title} 동의 기록
           </DialogTitle>
           <DialogDescription>
-            동의 기록은 약관·개인정보 처리방침에 동의한 목적, 정책 버전, 동의 시각을 뜻합니다.
+            동의 기록은 각 문서에 동의한 목적, 정책 버전, 동의 시각을 뜻합니다.
             이 기록을 확인하거나 CSV로 다운로드한 내역은 관리자 감사 기록에 남습니다.
-            원문과 연락처 등 불필요한 개인정보는 포함하지 않습니다.
+            행동강령 동의 문안은 해당 버전 원문과 함께 내보내며, 회원·문의인의 연락처 등 개인정보는 포함하지 않습니다.
           </DialogDescription>
         </DialogHeader>
 
@@ -131,6 +155,7 @@ export function ConsentEvidenceDialog({
                 <TableRow>
                   <TableHead>동의 목적</TableHead>
                   <TableHead>정책 버전</TableHead>
+                  <TableHead>동의 문안</TableHead>
                   <TableHead>동의 시각</TableHead>
                 </TableRow>
               </TableHeader>
@@ -139,6 +164,24 @@ export function ConsentEvidenceDialog({
                   <TableRow key={entry.id}>
                     <TableCell>{purposeLabels[entry.purpose] || entry.purpose}</TableCell>
                     <TableCell>{entry.policyVersion}</TableCell>
+                    <TableCell>
+                      {entry.purpose === 'account_code_of_conduct' ||
+                      entry.purpose === 'account_code_of_conduct_procedure' ? (
+                        <Button
+                          type="button"
+                          variant="link"
+                          size="sm"
+                          className="h-auto p-0"
+                          onClick={() => {
+                            const version = Number(entry.policyVersion);
+                            if (Number.isInteger(version) && version > 0) setSelectedConductVersion(version);
+                          }}
+                          data-testid={`button-view-consented-policy-${entry.policyVersion}`}
+                        >
+                          원문 보기
+                        </Button>
+                      ) : '—'}
+                    </TableCell>
                     <TableCell>{formatDate(entry.consentedAt)}</TableCell>
                   </TableRow>
                 ))}
@@ -151,6 +194,37 @@ export function ConsentEvidenceDialog({
           )
         )}
       </DialogContent>
+      <Dialog
+        open={selectedConductVersion !== null}
+        onOpenChange={(nextOpen) => !nextOpen && setSelectedConductVersion(null)}
+      >
+        <DialogContent className="max-h-[90vh] max-w-3xl">
+          <DialogHeader>
+            <DialogTitle>
+              {policyVersionQuery.data?.title || `회원 행동강령 버전 ${selectedConductVersion}`}
+            </DialogTitle>
+            <DialogDescription>
+              {policyVersionQuery.data
+                ? `게시 ${formatDate(policyVersionQuery.data.publishedAt)} · ${policyVersionQuery.data.publishedByName}`
+                : '해당 동의 기록에 연결된 당시 게시 원문입니다.'}
+            </DialogDescription>
+          </DialogHeader>
+          {policyVersionQuery.isLoading && (
+            <p className="py-8 text-center text-sm text-muted-foreground">원문을 불러오는 중...</p>
+          )}
+          {policyVersionQuery.isError && (
+            <p className="py-8 text-center text-sm text-destructive">원문을 불러오지 못했습니다.</p>
+          )}
+          {policyVersionQuery.data && (
+            <div className="max-h-[65vh] overflow-y-auto rounded-md border bg-muted/20 p-4 text-sm leading-7 whitespace-pre-wrap">
+              {policyVersionQuery.data.content}
+            </div>
+          )}
+          <Button type="button" variant="outline" onClick={() => setSelectedConductVersion(null)}>
+            닫기
+          </Button>
+        </DialogContent>
+      </Dialog>
     </Dialog>
   );
 }

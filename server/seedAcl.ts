@@ -103,6 +103,7 @@ const PERMS = [
   // Static pages
   ['page.read', 'page', 'read', '정적 페이지 열람'],
   ['page.update', 'page', 'update', '정적 페이지 수정'],
+  ['member_code_of_conduct.publish', 'member_code_of_conduct', 'publish', '회원 행동강령 게시'],
 
   // Executive organization management
   ['organization.executives.read', 'organization.executives', 'read', '임원진 정보 열람'],
@@ -174,6 +175,7 @@ const ROLE_PERMS: Record<string, string[]> = {
     'inquiry.*',
     'page.read',
     'page.update',
+    'member_code_of_conduct.publish',
     'system.dashboard',
     'survey.manage',
     'organization.executives.read',

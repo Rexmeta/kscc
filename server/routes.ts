@@ -66,6 +66,14 @@ import {
   registrationConsentSchema,
 } from "@shared/policies";
 import {
+  getCurrentMemberCodeOfConduct,
+  getMemberCodeOfConductVersion,
+  ensureMemberCodeOfConductPage,
+  listMemberCodeOfConductVersions,
+  publishMemberCodeOfConduct,
+  StaleMemberCodeOfConductConsentError,
+} from "./memberCodeOfConduct";
+import {
   clearAuthSessionCookie,
   ensureCsrfCookie,
   getCsrfToken,
@@ -460,8 +468,87 @@ export async function registerRoutes(app: Express): Promise<Server> {
   app.use(ensureCsrfCookie);
   app.use(csrfProtection);
 
+  await ensureMemberCodeOfConductPage();
+
   // Mount Posts API router
   app.use("/api/posts", postsRouter);
+
+  app.get("/api/policies/member-code-of-conduct", async (_req, res) => {
+    try {
+      const policy = await getCurrentMemberCodeOfConduct();
+      if (!policy) return res.status(404).json({ message: "게시된 회원 행동강령이 없습니다." });
+      return res.json({
+        version: policy.version,
+        title: policy.title,
+        content: policy.content,
+        publishedAt: policy.publishedAt.toISOString(),
+      });
+    } catch {
+      return res.status(500).json({ message: "회원 행동강령을 불러오지 못했습니다." });
+    }
+  });
+
+  app.get(
+    "/api/admin/policies/member-code-of-conduct/versions",
+    authenticateToken,
+    requireAdminOrPermission("page.read"),
+    async (_req, res) => {
+      try {
+        return res.json({ versions: await listMemberCodeOfConductVersions() });
+      } catch {
+        return res.status(500).json({ message: "회원 행동강령 버전 이력을 불러오지 못했습니다." });
+      }
+    },
+  );
+
+  app.get(
+    "/api/admin/policies/member-code-of-conduct/versions/:version",
+    authenticateToken,
+    requireAdminOrPermission("page.read"),
+    async (req, res) => {
+      const parsedVersion = z.coerce.number().int().positive().safeParse(req.params.version);
+      if (!parsedVersion.success) {
+        return res.status(400).json({ message: "올바르지 않은 행동강령 버전입니다." });
+      }
+      try {
+        const version = await getMemberCodeOfConductVersion(parsedVersion.data);
+        if (!version) return res.status(404).json({ message: "행동강령 버전을 찾을 수 없습니다." });
+        return res.json({
+          version: version.version,
+          title: version.title,
+          content: version.content,
+          publishedAt: version.publishedAt.toISOString(),
+          publishedByName: version.publishedByName || "알 수 없음",
+        });
+      } catch {
+        return res.status(500).json({ message: "행동강령 버전을 불러오지 못했습니다." });
+      }
+    },
+  );
+
+  app.post(
+    "/api/admin/policies/member-code-of-conduct/publish",
+    authenticateToken,
+    requireAdminOrPermission("member_code_of_conduct.publish"),
+    async (req, res) => {
+      const body = z.object({
+        content: z.string().min(1).max(100_000).refine((value) => value.trim().length > 0),
+      }).strict().safeParse(req.body);
+      if (!body.success) {
+        return res.status(400).json({ message: "행동강령 전문을 확인해주세요." });
+      }
+      try {
+        const published = await publishMemberCodeOfConduct(body.data.content, req.user!.id);
+        return res.json({
+          version: published.version,
+          title: published.title,
+          publishedAt: published.publishedAt.toISOString(),
+        });
+      } catch {
+        return res.status(500).json({ message: "행동강령 게시에 실패했습니다." });
+      }
+    },
+  );
 
   // The member service is namespaced away from the legacy members API.
   // Bootstrap exposes feature state so the client can hide disabled features,
@@ -1096,10 +1183,22 @@ export async function registerRoutes(app: Express): Promise<Server> {
         ...baseUserData
       } = requestBody;
       const consents = registrationConsentSchema.parse(requestedConsents);
+      const currentCodeOfConduct = await getCurrentMemberCodeOfConduct();
+      if (!currentCodeOfConduct) {
+        return res.status(503).json({ message: "회원 행동강령을 확인할 수 없어 가입을 처리할 수 없습니다." });
+      }
+      if (consents.codeOfConduct.policyVersion !== currentCodeOfConduct.version) {
+        return res.status(409).json({ message: "회원 행동강령이 변경되었습니다. 최신 전문을 확인하고 다시 동의해주세요." });
+      }
       const consentEvidence = [
         consents.terms,
         consents.privacy,
-      ].map(({ purpose, policyVersion }) => ({ purpose, policyVersion }));
+        consents.codeOfConduct,
+        consents.codeOfConductProcedure,
+      ].map(({ purpose, policyVersion }) => ({
+        purpose,
+        policyVersion: String(policyVersion),
+      }));
       
       // Validate userType from request
       const userTypeSchema = z.enum(['staff', 'company']);
@@ -1161,6 +1260,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
     } catch (error) {
       if (error instanceof z.ZodError) {
         return res.status(400).json({ message: error.errors[0].message });
+      }
+      if (error instanceof StaleMemberCodeOfConductConsentError) {
+        return res.status(409).json({ message: "회원 행동강령이 변경되었습니다. 최신 전문을 확인하고 다시 동의해주세요." });
       }
       if (isUniqueViolation(error)) {
         return res.status(400).json({ message: "User already exists" });
@@ -1825,14 +1927,21 @@ export async function registerRoutes(app: Express): Promise<Server> {
   });
 
   const escapeCsv = (value: string) => `"${value.replace(/"/g, '""')}"`;
-  const consentEvidenceCsv = (result: ReturnType<typeof toConsentEvidenceResponse>) => [
-    ["subject_type", "subject_id", "purpose", "policy_version", "consented_at"].join(","),
+  const consentEvidenceCsv = (
+    result: ReturnType<typeof toConsentEvidenceResponse>,
+    conductPolicyContentByVersion: Record<string, string>,
+  ) => [
+    ["subject_type", "subject_id", "purpose", "policy_version", "consented_at", "policy_content"].join(","),
     ...result.evidence.map((entry) => [
       result.subject.type,
       result.subject.id,
       entry.purpose,
       entry.policyVersion,
       entry.consentedAt,
+      entry.purpose === "account_code_of_conduct" ||
+      entry.purpose === "account_code_of_conduct_procedure"
+        ? conductPolicyContentByVersion[entry.policyVersion] || ""
+        : "",
     ].map(escapeCsv).join(",")),
   ].join("\r\n");
 
@@ -1968,13 +2077,26 @@ export async function registerRoutes(app: Express): Promise<Server> {
         const result = await consentEvidenceSubject(subject, "export", req, res);
         if (!result || res.headersSent) return;
         const response = toConsentEvidenceResponse(result);
+        const conductVersions = Array.from(new Set(
+          response.evidence
+            .filter((entry) =>
+              entry.purpose === "account_code_of_conduct" ||
+              entry.purpose === "account_code_of_conduct_procedure",
+            )
+            .map((entry) => entry.policyVersion),
+        ));
+        const conductPolicyContentByVersion: Record<string, string> = {};
+        await Promise.all(conductVersions.map(async (version) => {
+          const policy = await getMemberCodeOfConductVersion(Number(version));
+          if (policy) conductPolicyContentByVersion[version] = policy.content;
+        }));
         res
           .status(200)
           .set({
             "Content-Type": "text/csv; charset=utf-8",
             "Content-Disposition": `attachment; filename="consent-evidence-${subject.type}-${subject.id}.csv"`,
           })
-          .send(`\uFEFF${consentEvidenceCsv(response)}`);
+          .send(`\uFEFF${consentEvidenceCsv(response, conductPolicyContentByVersion)}`);
       } catch (error) {
         if (error instanceof z.ZodError) {
           return res.status(400).json({ message: error.errors[0]?.message || "Invalid consent evidence subject" });

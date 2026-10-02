@@ -45,6 +45,7 @@ export default function AdminPage() {
   const canManageSurvey = isAdmin || hasPermission('survey.manage');
   const canReadPages = isAdmin || hasPermission('page.read');
   const canUpdatePages = isAdmin || hasPermission('page.update');
+  const canPublishPages = isAdmin || hasPermission('member_code_of_conduct.publish');
   const canManagePartners = isAdmin || hasPermission('partner.manage');
   const canReadOrganization = isAdmin
     || (user?.role === 'operator' && hasPermission('organization.executives.read'));
@@ -182,7 +183,7 @@ export default function AdminPage() {
               />
             )}
              {allowedTabs.includes('pages') && activeTab === 'pages' && (
-               <PagesTab activeTab={activeTab} canEdit={canUpdatePages} />
+               <PagesTab activeTab={activeTab} canEdit={canUpdatePages} canPublish={canPublishPages} />
              )}
              {isAdmin && activeTab === 'korea-china-organizations' && (
                <KoreaChinaOrganizationsTab activeTab={activeTab} />

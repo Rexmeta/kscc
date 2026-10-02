@@ -9,11 +9,12 @@ import { PassThrough } from "node:stream";
 import express from "express";
 import jwt from "jsonwebtoken";
 import bcrypt from "bcrypt";
-import { and, eq, inArray } from "drizzle-orm";
+import { and, desc, eq, inArray } from "drizzle-orm";
 import {
   eventRegistrations,
   consentEvidence,
   consentEvidenceAccessLog,
+  memberCodeOfConductVersions,
   insertInquiryReplySchema,
   insertInquirySchema,
   insertPartnerSchema,
@@ -78,6 +79,7 @@ import {
   sortOrganizationMembers,
 } from "@shared/organization";
 import { getSurveyStatus, isSurveyVisible } from "@shared/survey";
+import { INITIAL_MEMBER_CODE_OF_CONDUCT_CONTENT } from "@shared/memberCodeOfConduct";
 import {
   CURRENT_PRIVACY_POLICY_VERSION,
   CURRENT_TERMS_VERSION,
@@ -240,6 +242,7 @@ test(
       userType: "staff",
     });
     let consentedRegistrationUserId: string | undefined;
+    let companyRegistrationUserId: string | undefined;
     await db
       .update(users)
       .set({ password: await bcrypt.hash("initial-password", BCRYPT_WORK_FACTOR - 2) })
@@ -249,8 +252,24 @@ test(
     const app = express();
     app.use(express.json());
     const server = await registerRoutes(app);
+    let temporaryPolicyVersion: number | undefined;
 
     try {
+      const [latestPolicyVersion] = await db
+        .select()
+        .from(memberCodeOfConductVersions)
+        .orderBy(desc(memberCodeOfConductVersions.version))
+        .limit(1);
+      assert.ok(latestPolicyVersion);
+      temporaryPolicyVersion = latestPolicyVersion.version + 1;
+      await db.insert(memberCodeOfConductVersions).values({
+        version: temporaryPolicyVersion,
+        title: latestPolicyVersion.title,
+        content: latestPolicyVersion.content,
+        publishedBy: admin.id,
+        publishedAt: new Date(),
+      });
+
       await new Promise<void>((resolve, reject) => {
         server.once("error", reject);
         server.listen(0, resolve);
@@ -258,6 +277,7 @@ test(
       const address = server.address();
       assert.ok(address && typeof address !== "string");
       const baseUrl = `http://127.0.0.1:${address.port}`;
+      const testCsrfToken = "regression-test-csrf-token";
       const request = async (
         path: string,
         options: { token?: string; method?: string; body?: unknown } = {},
@@ -265,6 +285,12 @@ test(
         const response = await fetch(`${baseUrl}${path}`, {
           method: options.method,
           headers: {
+            Origin: baseUrl,
+            "Sec-Fetch-Site": "same-origin",
+            ...(options.token ? {
+              Cookie: `auth_session=${options.token}; csrf_token=${testCsrfToken}`,
+              "x-csrf-token": testCsrfToken,
+            } : {}),
             ...(options.token ? { Authorization: `Bearer ${options.token}` } : {}),
             ...(options.body ? { "Content-Type": "application/json" } : {}),
           },
@@ -277,7 +303,55 @@ test(
         } catch {
           // Empty responses, such as logout, are expected.
         }
+        const authCookie = response.headers
+          .getSetCookie()
+          .find((cookie) => cookie.startsWith("auth_session="));
+        const authToken = authCookie?.split(";")[0]?.slice("auth_session=".length);
+        if (authToken && body && typeof body === "object" && !Array.isArray(body)) {
+          body = { ...body, token: authToken };
+        }
         return { status: response.status, body };
+      };
+
+      const publishedPolicyResponse = await request("/api/policies/member-code-of-conduct");
+      assert.equal(publishedPolicyResponse.status, 200);
+      const publishedPolicy = publishedPolicyResponse.body as {
+        version: number;
+        title: string;
+        content: string;
+      };
+      assert.equal(publishedPolicy.title, "KSCC 회원 행동강령 및 윤리규정");
+      assert.ok(publishedPolicy.version > 0);
+      assert.ok(publishedPolicy.content.length > 0);
+      const [initialPolicyVersion] = await db
+        .select()
+        .from(memberCodeOfConductVersions)
+        .where(eq(memberCodeOfConductVersions.version, 1))
+        .limit(1);
+      assert.ok(initialPolicyVersion);
+      assert.equal(initialPolicyVersion.content, INITIAL_MEMBER_CODE_OF_CONDUCT_CONTENT);
+      const currentRegistrationConsents = {
+        terms: {
+          agreed: true,
+          policyVersion: CURRENT_TERMS_VERSION,
+          purpose: "account_terms",
+        },
+        privacy: {
+          agreed: true,
+          policyVersion: CURRENT_PRIVACY_POLICY_VERSION,
+          purpose: "account_privacy",
+        },
+        codeOfConduct: {
+          read: true,
+          agreed: true,
+          policyVersion: publishedPolicy.version,
+          purpose: "account_code_of_conduct",
+        },
+        codeOfConductProcedure: {
+          agreed: true,
+          policyVersion: publishedPolicy.version,
+          purpose: "account_code_of_conduct_procedure",
+        },
       };
 
       const weakRegistration = await request("/api/auth/register", {
@@ -303,6 +377,105 @@ test(
       });
       assert.equal(missingConsentRegistration.status, 400);
 
+      const missingConductRegistration = await request("/api/auth/register", {
+        method: "POST",
+        body: {
+          name: "Missing Conduct Consent",
+          email: `missing-conduct-${suffix}@example.test`,
+          password: "strong-password",
+          userType: "company",
+          companyData: { companyName: "미동의 회사", business: "무역" },
+          consents: {
+            terms: currentRegistrationConsents.terms,
+            privacy: currentRegistrationConsents.privacy,
+          },
+        },
+      });
+      assert.equal(missingConductRegistration.status, 400);
+
+      const missingConductConfirmationRegistration = await request("/api/auth/register", {
+        method: "POST",
+        body: {
+          name: "Missing Conduct Confirmation",
+          email: `missing-conduct-confirmation-${suffix}@example.test`,
+          password: "strong-password",
+          userType: "staff",
+          consents: {
+            terms: currentRegistrationConsents.terms,
+            privacy: currentRegistrationConsents.privacy,
+            codeOfConductProcedure: currentRegistrationConsents.codeOfConductProcedure,
+          },
+        },
+      });
+      assert.equal(missingConductConfirmationRegistration.status, 400);
+
+      const missingProcedureConsentRegistration = await request("/api/auth/register", {
+        method: "POST",
+        body: {
+          name: "Missing Procedure Consent",
+          email: `missing-procedure-consent-${suffix}@example.test`,
+          password: "strong-password",
+          userType: "company",
+          companyData: { companyName: "절차 미동의 회사", business: "무역" },
+          consents: {
+            terms: currentRegistrationConsents.terms,
+            privacy: currentRegistrationConsents.privacy,
+            codeOfConduct: currentRegistrationConsents.codeOfConduct,
+          },
+        },
+      });
+      assert.equal(missingProcedureConsentRegistration.status, 400);
+
+      const mismatchedConductRegistration = await request("/api/auth/register", {
+        method: "POST",
+        body: {
+          name: "Mismatched Conduct Consent",
+          email: `mismatched-conduct-${suffix}@example.test`,
+          password: "strong-password",
+          userType: "staff",
+          consents: {
+            ...currentRegistrationConsents,
+            codeOfConductProcedure: {
+              ...currentRegistrationConsents.codeOfConductProcedure,
+              policyVersion: publishedPolicy.version + 1,
+            },
+          },
+        },
+      });
+      assert.equal(mismatchedConductRegistration.status, 400);
+
+      const stalePolicyVersion = Math.max(0, publishedPolicy.version - 1);
+      for (const [userType, companyData] of [
+        ["staff", undefined],
+        ["company", { companyName: "구버전 동의 회사", business: "무역" }],
+      ] as const) {
+        const staleConductRegistration = await request("/api/auth/register", {
+          method: "POST",
+          body: {
+            name: "Stale Conduct Consent",
+            email: `stale-conduct-${suffix}@example.test`,
+            password: "strong-password",
+            userType,
+            ...(companyData ? { companyData } : {}),
+            consents: {
+              ...currentRegistrationConsents,
+              codeOfConduct: {
+                ...currentRegistrationConsents.codeOfConduct,
+                policyVersion: stalePolicyVersion,
+              },
+              codeOfConductProcedure: {
+                ...currentRegistrationConsents.codeOfConductProcedure,
+                policyVersion: stalePolicyVersion,
+              },
+            },
+          },
+        });
+        assert.equal(
+          staleConductRegistration.status,
+          publishedPolicy.version > 1 ? 409 : 400,
+        );
+      }
+
       const consentedRegistration = await request("/api/auth/register", {
         method: "POST",
         body: {
@@ -310,18 +483,7 @@ test(
           email: `consented-${suffix}@example.test`,
           password: "strong-password",
           userType: "staff",
-          consents: {
-            terms: {
-              agreed: true,
-              policyVersion: CURRENT_TERMS_VERSION,
-              purpose: "account_terms",
-            },
-            privacy: {
-              agreed: true,
-              policyVersion: CURRENT_PRIVACY_POLICY_VERSION,
-              purpose: "account_privacy",
-            },
-          },
+          consents: currentRegistrationConsents,
         },
       });
       assert.equal(consentedRegistration.status, 200);
@@ -337,13 +499,48 @@ test(
         .from(consentEvidence)
         .where(eq(consentEvidence.userId, consentedRegistrationUserId));
       assert.deepEqual(
-        registrationEvidence.map(({ purpose, policyVersion }) => ({ purpose, policyVersion })),
+        registrationEvidence
+          .map(({ purpose, policyVersion }) => ({ purpose, policyVersion }))
+          .sort((left, right) => left.purpose.localeCompare(right.purpose)),
         [
-          { purpose: "account_terms", policyVersion: CURRENT_TERMS_VERSION },
+          { purpose: "account_code_of_conduct", policyVersion: String(publishedPolicy.version) },
+          { purpose: "account_code_of_conduct_procedure", policyVersion: String(publishedPolicy.version) },
           { purpose: "account_privacy", policyVersion: CURRENT_PRIVACY_POLICY_VERSION },
-        ],
+          { purpose: "account_terms", policyVersion: CURRENT_TERMS_VERSION },
+        ].sort((left, right) => left.purpose.localeCompare(right.purpose)),
       );
       assert.ok(registrationEvidence.every(({ consentedAt }) => consentedAt instanceof Date));
+
+      const companyRegistration = await request("/api/auth/register", {
+        method: "POST",
+        body: {
+          name: "Consented Company",
+          email: `company-consented-${suffix}@example.test`,
+          password: "strong-password",
+          userType: "company",
+          companyData: {
+            companyName: "동의한 회사",
+            business: "무역",
+            contactEmail: `company-contact-${suffix}@example.test`,
+          },
+          consents: currentRegistrationConsents,
+        },
+      });
+      assert.equal(companyRegistration.status, 200);
+      companyRegistrationUserId = (companyRegistration.body as { user: { id: string } }).user.id;
+      const companyRegistrationEvidence = await db
+        .select({
+          purpose: consentEvidence.purpose,
+          policyVersion: consentEvidence.policyVersion,
+        })
+        .from(consentEvidence)
+        .where(eq(consentEvidence.userId, companyRegistrationUserId));
+      assert.equal(companyRegistrationEvidence.length, 4);
+      assert.ok(companyRegistrationEvidence.every((entry) =>
+        entry.policyVersion === String(publishedPolicy.version) ||
+        entry.purpose === "account_terms" ||
+        entry.purpose === "account_privacy",
+      ));
 
       const initialToken = issueAuthToken(user, process.env.SESSION_SECRET!);
       const profileEmail = `profile-${suffix}@example.test`;
@@ -438,10 +635,7 @@ test(
           email: ` ${profileEmail.toUpperCase()} `,
           password: "different-password",
           userType: "staff",
-          consents: {
-            terms: { agreed: true, policyVersion: "2026-09-04", purpose: "account_terms" },
-            privacy: { agreed: true, policyVersion: "2026-09-04", purpose: "account_privacy" },
-          },
+          consents: currentRegistrationConsents,
         },
       });
       assert.equal(duplicateRegistration.status, 400);
@@ -472,6 +666,72 @@ test(
 
       const adminToken = issueAuthToken(admin, process.env.SESSION_SECRET!);
       const userToken = issueAuthToken(user2, process.env.SESSION_SECRET!);
+      const idempotentPolicyPublish = await request(
+        "/api/admin/policies/member-code-of-conduct/publish",
+        {
+          token: adminToken,
+          method: "POST",
+          body: { content: publishedPolicy.content },
+        },
+      );
+      assert.equal(idempotentPolicyPublish.status, 200);
+      assert.equal(
+        (idempotentPolicyPublish.body as { version: number }).version,
+        publishedPolicy.version,
+      );
+      const policyVersionList = await request(
+        "/api/admin/policies/member-code-of-conduct/versions",
+        { token: adminToken },
+      );
+      assert.ok(
+        (policyVersionList.body as { versions: Array<{ version: number }> }).versions
+          .some(({ version }) => version === publishedPolicy.version),
+      );
+      const policyVersionDetail = await request(
+        `/api/admin/policies/member-code-of-conduct/versions/${publishedPolicy.version}`,
+        { token: adminToken },
+      );
+      assert.equal(policyVersionDetail.status, 200);
+      assert.equal(
+        (policyVersionDetail.body as { content: string }).content,
+        publishedPolicy.content,
+      );
+      assert.equal(
+        (await request(
+          `/api/admin/policies/member-code-of-conduct/versions/${publishedPolicy.version}`,
+          { token: userToken },
+        )).status,
+        403,
+      );
+      assert.equal(
+        (await request("/api/admin/policies/member-code-of-conduct/publish", {
+          token: userToken,
+          method: "POST",
+          body: { content: publishedPolicy.content },
+        })).status,
+        403,
+      );
+      const [policyPage] = await db
+        .select({ id: posts.id })
+        .from(posts)
+        .where(eq(posts.slug, "member-code-of-conduct"))
+        .limit(1);
+      assert.ok(policyPage);
+      assert.equal(
+        (await request(`/api/posts/${policyPage.id}`, {
+          token: adminToken,
+          method: "PATCH",
+          body: { status: "draft" },
+        })).status,
+        409,
+      );
+      const evidenceExport = await request(
+        `/api/admin/users/${consentedRegistrationUserId}/consent-evidence/export`,
+        { token: adminToken },
+      );
+      assert.equal(evidenceExport.status, 200);
+      assert.ok(String(evidenceExport.body).includes("policy_content"));
+      assert.ok(String(evidenceExport.body).includes(publishedPolicy.content.slice(0, 60)));
       const adminEmail = `admin-edited-${suffix}@example.test`;
       const adminEmailChange = await request(`/api/users/${user2.id}`, {
         token: adminToken,
@@ -577,9 +837,26 @@ test(
       assert.equal(await storage.getUser(user2.id), undefined);
     } finally {
       await new Promise<void>((resolve) => server.close(() => resolve()));
+      if (consentedRegistrationUserId) {
+        await db.delete(consentEvidenceAccessLog)
+          .where(eq(consentEvidenceAccessLog.subjectId, consentedRegistrationUserId));
+      }
+      if (companyRegistrationUserId) {
+        await db.delete(consentEvidenceAccessLog)
+          .where(eq(consentEvidenceAccessLog.subjectId, companyRegistrationUserId));
+        await db.delete(members)
+          .where(eq(members.userId, companyRegistrationUserId));
+      }
       await db.delete(users).where(inArray(users.id, [admin.id, user.id, user2.id]));
       if (consentedRegistrationUserId) {
         await db.delete(users).where(eq(users.id, consentedRegistrationUserId));
+      }
+      if (companyRegistrationUserId) {
+        await db.delete(users).where(eq(users.id, companyRegistrationUserId));
+      }
+      if (temporaryPolicyVersion) {
+        await db.delete(memberCodeOfConductVersions)
+          .where(eq(memberCodeOfConductVersions.version, temporaryPolicyVersion));
       }
       if (originalSessionSecret === undefined) delete process.env.SESSION_SECRET;
       else process.env.SESSION_SECRET = originalSessionSecret;

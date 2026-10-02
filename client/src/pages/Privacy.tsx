@@ -219,6 +219,41 @@ const policyCopy: Record<Language, PolicyCopy> = {
   },
 };
 
+export function PrivacyPolicyContent() {
+  const { language } = useLanguage();
+  const copy = policyCopy[language];
+
+  return (
+    <article className="prose prose-lg dark:prose-invert max-w-none space-y-8 text-foreground">
+      <div className="rounded-lg border border-border bg-muted/40 p-4 text-sm text-muted-foreground">
+        <div className="flex flex-wrap gap-x-6 gap-y-1 font-medium text-foreground">
+          <span>{copy.versionLabel}: {CURRENT_PRIVACY_POLICY_VERSION}</span>
+          <span>{copy.effectiveDateLabel}: {POLICY_EFFECTIVE_DATE}</span>
+        </div>
+        <p className="mt-3 leading-relaxed">{copy.notice}</p>
+      </div>
+
+      {copy.sections.map((section) => (
+        <section key={section.heading}>
+          <h2 className="mb-4 text-2xl font-bold">{section.heading}</h2>
+          {section.paragraphs?.map((paragraph) => (
+            <p key={paragraph} className="mb-3 leading-relaxed text-muted-foreground">{paragraph}</p>
+          ))}
+          {section.bullets && (
+            <ul className="list-disc space-y-2 pl-6 text-muted-foreground">
+              {section.bullets.map((bullet) => <li key={bullet}>{bullet}</li>)}
+            </ul>
+          )}
+        </section>
+      ))}
+
+      <div className="border-t border-border pt-8">
+        <p className="text-sm text-muted-foreground">{copy.footer}</p>
+      </div>
+    </article>
+  );
+}
+
 export default function PrivacyPage() {
   const { language } = useLanguage();
   const copy = policyCopy[language];
@@ -245,33 +280,7 @@ export default function PrivacyPage() {
             </Link>
           </div>
 
-          <article className="prose prose-lg dark:prose-invert max-w-none space-y-8 text-foreground">
-            <div className="rounded-lg border border-border bg-muted/40 p-4 text-sm text-muted-foreground">
-              <div className="flex flex-wrap gap-x-6 gap-y-1 font-medium text-foreground">
-                <span>{copy.versionLabel}: {CURRENT_PRIVACY_POLICY_VERSION}</span>
-                <span>{copy.effectiveDateLabel}: {POLICY_EFFECTIVE_DATE}</span>
-              </div>
-              <p className="mt-3 leading-relaxed">{copy.notice}</p>
-            </div>
-
-            {copy.sections.map((section) => (
-              <section key={section.heading}>
-                <h2 className="mb-4 text-2xl font-bold">{section.heading}</h2>
-                {section.paragraphs?.map((paragraph) => (
-                  <p key={paragraph} className="mb-3 leading-relaxed text-muted-foreground">{paragraph}</p>
-                ))}
-                {section.bullets && (
-                  <ul className="list-disc space-y-2 pl-6 text-muted-foreground">
-                    {section.bullets.map((bullet) => <li key={bullet}>{bullet}</li>)}
-                  </ul>
-                )}
-              </section>
-            ))}
-
-            <div className="border-t border-border pt-8">
-              <p className="text-sm text-muted-foreground">{copy.footer}</p>
-            </div>
-          </article>
+          <PrivacyPolicyContent />
         </div>
       </section>
     </div>

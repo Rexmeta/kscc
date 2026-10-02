@@ -18,6 +18,17 @@ const validRegistration = {
     policyVersion: CURRENT_PRIVACY_POLICY_VERSION,
     purpose: "account_privacy",
   },
+  codeOfConduct: {
+    read: true,
+    agreed: true,
+    policyVersion: 1,
+    purpose: "account_code_of_conduct",
+  },
+  codeOfConductProcedure: {
+    agreed: true,
+    policyVersion: 1,
+    purpose: "account_code_of_conduct_procedure",
+  },
 } as const;
 
 test("registration consent requires both current policy records", () => {
@@ -32,6 +43,21 @@ test("registration consent requires both current policy records", () => {
   }));
   assert.throws(() => registrationConsentSchema.parse({
     terms: validRegistration.terms,
+  }));
+  assert.throws(() => registrationConsentSchema.parse({
+    ...validRegistration,
+    codeOfConduct: { ...validRegistration.codeOfConduct, read: false },
+  }));
+  assert.throws(() => registrationConsentSchema.parse({
+    ...validRegistration,
+    codeOfConductProcedure: {
+      ...validRegistration.codeOfConductProcedure,
+      policyVersion: 2,
+    },
+  }));
+  assert.throws(() => registrationConsentSchema.parse({
+    ...validRegistration,
+    codeOfConduct: undefined,
   }));
 });
 

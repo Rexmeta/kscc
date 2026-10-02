@@ -25,6 +25,10 @@ export interface RegisterSubmissionData {
   contactPhone?: string;
   termsAccepted?: boolean;
   privacyAccepted?: boolean;
+  codeOfConductRead?: boolean;
+  codeOfConductAccepted?: boolean;
+  codeOfConductProcedureAccepted?: boolean;
+  codeOfConductPolicyVersion?: number;
 }
 
 export type RegisterUser = (
@@ -109,7 +113,14 @@ export async function submitRegistration({
     }
   }
 
-  const consents: RegistrationConsentInput | undefined = data.termsAccepted === true && data.privacyAccepted === true
+  const consents: RegistrationConsentInput | undefined =
+    data.termsAccepted === true &&
+    data.privacyAccepted === true &&
+    data.codeOfConductRead === true &&
+    data.codeOfConductAccepted === true &&
+    data.codeOfConductProcedureAccepted === true &&
+    Number.isInteger(data.codeOfConductPolicyVersion) &&
+    (data.codeOfConductPolicyVersion ?? 0) > 0
     ? {
         terms: {
           agreed: true as const,
@@ -121,8 +132,27 @@ export async function submitRegistration({
           policyVersion: CURRENT_PRIVACY_POLICY_VERSION as typeof CURRENT_PRIVACY_POLICY_VERSION,
           purpose: "account_privacy" as const,
         },
+        codeOfConduct: {
+          read: true as const,
+          agreed: true as const,
+          policyVersion: data.codeOfConductPolicyVersion!,
+          purpose: "account_code_of_conduct" as const,
+        },
+        codeOfConductProcedure: {
+          agreed: true as const,
+          policyVersion: data.codeOfConductPolicyVersion!,
+          purpose: "account_code_of_conduct_procedure" as const,
+        },
       }
     : undefined;
+  if (!consents) {
+    toast({
+      title: "회원가입 실패",
+      description: "이용약관, 개인정보 처리방침, 회원 행동강령 전문 및 처리 절차에 모두 동의해주세요.",
+      variant: "destructive",
+    });
+    return false;
+  }
   const consentArgs = consents ? [consents] as const : [];
 
   try {

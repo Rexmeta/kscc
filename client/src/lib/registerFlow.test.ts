@@ -18,6 +18,15 @@ const registrationData: RegisterSubmissionData = {
   email: "test@example.com",
   password: "password",
 };
+const fullyConsentedRegistrationData: RegisterSubmissionData = {
+  ...registrationData,
+  termsAccepted: true,
+  privacyAccepted: true,
+  codeOfConductRead: true,
+  codeOfConductAccepted: true,
+  codeOfConductProcedureAccepted: true,
+  codeOfConductPolicyVersion: 7,
+};
 
 function installLocalStorage() {
   const values = new Map<string, string>();
@@ -50,7 +59,7 @@ async function runRegistrationWithApiFailure(
   const toasts: Array<Record<string, string>> = [];
   const locations: string[] = [];
   const result = await submitRegistration({
-    data: registrationData,
+    data: fullyConsentedRegistrationData,
     userType: "staff",
     registerUser: async (name, email, password, userType) => {
       await apiRequest("POST", "/api/auth/register", {
@@ -121,7 +130,7 @@ test("successful registration still shows success and navigates", async () => {
   const locations: string[] = [];
 
   const result = await submitRegistration({
-    data: registrationData,
+    data: fullyConsentedRegistrationData,
     userType: "staff",
     registerUser: async (...args) => {
       calls.push(args);
@@ -132,7 +141,37 @@ test("successful registration still shows success and navigates", async () => {
 
   assert.equal(result, true);
   assert.deepEqual(calls, [
-    ["테스트 사용자", "test@example.com", "password", "staff", undefined, undefined],
+    [
+      "테스트 사용자",
+      "test@example.com",
+      "password",
+      "staff",
+      undefined,
+      undefined,
+      {
+        terms: {
+          agreed: true,
+          policyVersion: "2026-09-04",
+          purpose: "account_terms",
+        },
+        privacy: {
+          agreed: true,
+          policyVersion: "2026-09-04",
+          purpose: "account_privacy",
+        },
+        codeOfConduct: {
+          read: true,
+          agreed: true,
+          policyVersion: 7,
+          purpose: "account_code_of_conduct",
+        },
+        codeOfConductProcedure: {
+          agreed: true,
+          policyVersion: 7,
+          purpose: "account_code_of_conduct_procedure",
+        },
+      },
+    ],
   ]);
   assert.deepEqual(toasts, [
     {
@@ -143,13 +182,33 @@ test("successful registration still shows success and navigates", async () => {
   assert.deepEqual(locations, ["/dashboard"]);
 });
 
+test("registration without conduct reading or both required policy consents is blocked locally", async () => {
+  const calls: unknown[][] = [];
+  const toasts: Array<Record<string, string>> = [];
+  const result = await submitRegistration({
+    data: {
+      ...fullyConsentedRegistrationData,
+      codeOfConductRead: false,
+      codeOfConductAccepted: false,
+    },
+    userType: "staff",
+    registerUser: async (...args) => calls.push(args),
+    toast: (toast) => toasts.push(toast),
+    setLocation: () => undefined,
+  });
+
+  assert.equal(result, false);
+  assert.deepEqual(calls, []);
+  assert.equal(toasts[0]?.variant, "destructive");
+});
+
 test("company registration forwards company information", async () => {
   installLocalStorage();
   const calls: unknown[][] = [];
 
   const result = await submitRegistration({
     data: {
-      ...registrationData,
+      ...fullyConsentedRegistrationData,
       weixin: "company-weixin",
       companyName: "테스트 회사",
       business: "무역",
@@ -178,6 +237,29 @@ test("company registration forwards company information", async () => {
         contactPhone: "010-1234-5678",
       },
       "company-weixin",
+      {
+        terms: {
+          agreed: true,
+          policyVersion: "2026-09-04",
+          purpose: "account_terms",
+        },
+        privacy: {
+          agreed: true,
+          policyVersion: "2026-09-04",
+          purpose: "account_privacy",
+        },
+        codeOfConduct: {
+          read: true,
+          agreed: true,
+          policyVersion: 7,
+          purpose: "account_code_of_conduct",
+        },
+        codeOfConductProcedure: {
+          agreed: true,
+          policyVersion: 7,
+          purpose: "account_code_of_conduct_procedure",
+        },
+      },
     ],
   ]);
 });

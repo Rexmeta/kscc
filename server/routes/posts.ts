@@ -22,6 +22,7 @@ import {
   PostMetaValidationError,
 } from "@shared/postMetaKeys";
 import "../types";
+import { MEMBER_CODE_OF_CONDUCT_SLUG } from "@shared/memberCodeOfConduct";
 
 const router = Router();
 
@@ -86,6 +87,8 @@ const postQuerySchema = z.object({
 const postIdSchema = z.object({
   id: z.string().uuid(),
 });
+const isManagedPolicyPage = (post: Pick<Post, "slug">) =>
+  post.slug === MEMBER_CODE_OF_CONDUCT_SLUG;
 const localeQuerySchema = z.enum(['ko', 'en', 'zh']).optional();
 const translationHistoryQuerySchema = z.object({
   page: z.coerce.number().int().min(1).max(10_000).default(1),
@@ -483,6 +486,9 @@ router.post("/", authenticateToken, async (req: Request, res: Response) => {
       ? completePostCreateSchema.parse(req.body)
       : undefined;
     const postData = completeCreate?.post ?? postCreateDataSchema.parse(req.body);
+    if (postData.slug === MEMBER_CODE_OF_CONDUCT_SLUG) {
+      return res.status(409).json({ message: "회원 행동강령은 페이지 관리의 전용 게시 기능을 사용해주세요." });
+    }
     if (!await requirePostPermission(req, res, postData.postType, "create")) return;
     if (postData.status === "published" &&
       !await requirePostPermission(req, res, postData.postType, "publish")) return;
@@ -556,6 +562,9 @@ router.patch("/:id/status", authenticateToken, async (req: Request, res: Respons
     if (!existingPost) {
       return res.status(404).json({ message: "Post not found" });
     }
+    if (isManagedPolicyPage(existingPost)) {
+      return res.status(409).json({ message: "회원 행동강령은 전용 게시 기능에서만 변경할 수 있습니다." });
+    }
     if (!await requirePostPermission(req, res, existingPost.postType, "publish")) return;
     if (existingPost.status === "archived") {
       return res.status(409).json({ message: "Archived posts cannot be published from the list" });
@@ -602,6 +611,9 @@ router.patch("/:id", authenticateToken, async (req: Request, res: Response) => {
     const existingPost = await storage.getPost(id);
     if (!existingPost) {
       return res.status(404).json({ message: "Post not found" });
+    }
+    if (isManagedPolicyPage(existingPost)) {
+      return res.status(409).json({ message: "회원 행동강령은 전용 게시 기능에서만 변경할 수 있습니다." });
     }
     if (!await requirePostPermission(req, res, existingPost.postType, "update")) return;
     
@@ -690,6 +702,9 @@ router.delete("/:id", authenticateToken, async (req: Request, res: Response) => 
     if (!existingPost) {
       return res.status(404).json({ message: "Post not found" });
     }
+    if (isManagedPolicyPage(existingPost)) {
+      return res.status(409).json({ message: "회원 행동강령은 삭제할 수 없습니다." });
+    }
     if (req.user?.role !== "admin") {
       return res.status(403).json({ message: "Only administrators can delete posts" });
     }
@@ -719,6 +734,9 @@ router.post("/:id/translations", authenticateToken, async (req: Request, res: Re
     const existingPost = await storage.getPost(id);
     if (!existingPost) {
       return res.status(404).json({ message: "Post not found" });
+    }
+    if (isManagedPolicyPage(existingPost)) {
+      return res.status(409).json({ message: "회원 행동강령은 전용 게시 기능에서만 변경할 수 있습니다." });
     }
     if (!await requirePostPermission(req, res, existingPost.postType, "update")) return;
     

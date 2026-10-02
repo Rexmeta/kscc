@@ -11,6 +11,8 @@ export const POLICY_EFFECTIVE_DATE = "2026-09-04";
 export const consentPurposeSchema = z.enum([
   "account_terms",
   "account_privacy",
+  "account_code_of_conduct",
+  "account_code_of_conduct_procedure",
   "inquiry_privacy",
 ]);
 
@@ -27,7 +29,24 @@ export const registrationConsentSchema = z.object({
     policyVersion: z.literal(CURRENT_PRIVACY_POLICY_VERSION),
     purpose: z.literal("account_privacy"),
   }).strict(),
-}).strict();
+  codeOfConduct: z.object({
+    read: z.literal(true),
+    agreed: z.literal(true),
+    policyVersion: z.number().int().positive(),
+    purpose: z.literal("account_code_of_conduct"),
+  }).strict(),
+  codeOfConductProcedure: z.object({
+    agreed: z.literal(true),
+    policyVersion: z.number().int().positive(),
+    purpose: z.literal("account_code_of_conduct_procedure"),
+  }).strict(),
+}).strict().refine(
+  (data) => data.codeOfConduct.policyVersion === data.codeOfConductProcedure.policyVersion,
+  {
+    message: "Both member code of conduct consents must use the same policy version",
+    path: ["codeOfConductProcedure", "policyVersion"],
+  },
+);
 
 export const inquiryConsentSchema = z.object({
   agreed: z.literal(true),

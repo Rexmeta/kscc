@@ -2,7 +2,7 @@ import {
   users, members, eventRegistrations, inquiries, inquiryReplies, partners,
   posts, postTranslations, postTranslationHistory, postMeta, organizationMembers,
   tiers, roles, userMemberships, surveySettings, surveySettingsHistory, consentEvidence,
-  consentEvidenceAccessLog,
+  consentEvidenceAccessLog, memberCodeOfConductVersions,
   wechatIdentities, authHandoffs,
   type User, type InsertUser, type Member, type InsertMember,
   type EventRegistration, type InsertEventRegistration,
@@ -36,6 +36,8 @@ import {
   verifyPassword,
 } from "./auth";
 import type { ConsentPurpose } from "@shared/policies";
+import { MEMBER_CODE_OF_CONDUCT_POLICY_LOCK } from "@shared/memberCodeOfConduct";
+import { StaleMemberCodeOfConductConsentError } from "./memberCodeOfConduct";
 import {
   CONSENT_EVIDENCE_ACCESS_LOG_CLEANUP_BATCH_SIZE,
 } from "./consentEvidenceRetention";
@@ -775,6 +777,29 @@ export class DatabaseStorage implements IStorage {
     consents?: readonly ConsentEvidenceInput[],
   ): Promise<User> {
     return await db.transaction(async (tx) => {
+      const conductContentConsent = consents?.find(
+        ({ purpose }) => purpose === "account_code_of_conduct",
+      );
+      const conductProcedureConsent = consents?.find(
+        ({ purpose }) => purpose === "account_code_of_conduct_procedure",
+      );
+      if (conductContentConsent || conductProcedureConsent) {
+        if (
+          !conductContentConsent ||
+          !conductProcedureConsent ||
+          conductContentConsent.policyVersion !== conductProcedureConsent.policyVersion ||
+          !/^[1-9]\d*$/.test(conductContentConsent.policyVersion)
+        ) throw new StaleMemberCodeOfConductConsentError();
+        await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${MEMBER_CODE_OF_CONDUCT_POLICY_LOCK}))`);
+        const [latestConductVersion] = await tx
+          .select({ version: memberCodeOfConductVersions.version })
+          .from(memberCodeOfConductVersions)
+          .orderBy(desc(memberCodeOfConductVersions.version))
+          .limit(1);
+        if (!latestConductVersion || latestConductVersion.version !== Number(conductContentConsent.policyVersion)) {
+          throw new StaleMemberCodeOfConductConsentError();
+        }
+      }
       if (typeof userData.email !== "string" || typeof userData.password !== "string") {
         throw new Error("Email and password are required for password accounts");
       }
@@ -810,6 +835,29 @@ export class DatabaseStorage implements IStorage {
     consents?: readonly ConsentEvidenceInput[],
   ): Promise<{ user: User; member: Member }> {
     return await db.transaction(async (tx) => {
+      const conductContentConsent = consents?.find(
+        ({ purpose }) => purpose === "account_code_of_conduct",
+      );
+      const conductProcedureConsent = consents?.find(
+        ({ purpose }) => purpose === "account_code_of_conduct_procedure",
+      );
+      if (conductContentConsent || conductProcedureConsent) {
+        if (
+          !conductContentConsent ||
+          !conductProcedureConsent ||
+          conductContentConsent.policyVersion !== conductProcedureConsent.policyVersion ||
+          !/^[1-9]\d*$/.test(conductContentConsent.policyVersion)
+        ) throw new StaleMemberCodeOfConductConsentError();
+        await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${MEMBER_CODE_OF_CONDUCT_POLICY_LOCK}))`);
+        const [latestConductVersion] = await tx
+          .select({ version: memberCodeOfConductVersions.version })
+          .from(memberCodeOfConductVersions)
+          .orderBy(desc(memberCodeOfConductVersions.version))
+          .limit(1);
+        if (!latestConductVersion || latestConductVersion.version !== Number(conductContentConsent.policyVersion)) {
+          throw new StaleMemberCodeOfConductConsentError();
+        }
+      }
       if (typeof userData.email !== "string" || typeof userData.password !== "string") {
         throw new Error("Email and password are required for password accounts");
       }
