@@ -23,6 +23,7 @@ import {
 } from "@shared/postMetaKeys";
 import "../types";
 import { MEMBER_CODE_OF_CONDUCT_SLUG } from "@shared/memberCodeOfConduct";
+import { PRIVACY_POLICY_SLUG } from "@shared/privacyPolicy";
 
 const router = Router();
 
@@ -88,7 +89,8 @@ const postIdSchema = z.object({
   id: z.string().uuid(),
 });
 const isManagedPolicyPage = (post: Pick<Post, "slug">) =>
-  post.slug === MEMBER_CODE_OF_CONDUCT_SLUG;
+  post.slug === MEMBER_CODE_OF_CONDUCT_SLUG ||
+  post.slug === PRIVACY_POLICY_SLUG;
 const localeQuerySchema = z.enum(['ko', 'en', 'zh']).optional();
 const translationHistoryQuerySchema = z.object({
   page: z.coerce.number().int().min(1).max(10_000).default(1),
@@ -486,8 +488,8 @@ router.post("/", authenticateToken, async (req: Request, res: Response) => {
       ? completePostCreateSchema.parse(req.body)
       : undefined;
     const postData = completeCreate?.post ?? postCreateDataSchema.parse(req.body);
-    if (postData.slug === MEMBER_CODE_OF_CONDUCT_SLUG) {
-      return res.status(409).json({ message: "회원 행동강령은 페이지 관리의 전용 게시 기능을 사용해주세요." });
+    if (postData.slug === MEMBER_CODE_OF_CONDUCT_SLUG || postData.slug === PRIVACY_POLICY_SLUG) {
+      return res.status(409).json({ message: "정책 페이지는 전용 게시 기능을 사용해주세요." });
     }
     if (!await requirePostPermission(req, res, postData.postType, "create")) return;
     if (postData.status === "published" &&

@@ -27,7 +27,6 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import {
-  CURRENT_PRIVACY_POLICY_VERSION,
   CURRENT_TERMS_VERSION,
   POLICY_EFFECTIVE_DATE,
 } from '@shared/policies';
@@ -59,6 +58,13 @@ type MemberCodeOfConduct = {
   content: string;
   publishedAt: string;
 };
+type PublishedPrivacyPolicy = {
+  version: string;
+  effectiveDate: string;
+  title: string;
+  content: string;
+  publishedAt: string;
+};
 
 export default function RegisterPage() {
   const [userType, setUserType] = useState<'staff' | 'company'>('staff');
@@ -75,6 +81,14 @@ export default function RegisterPage() {
     queryKey: ['/api/policies/member-code-of-conduct'],
     queryFn: async () => {
       const response = await apiRequest('GET', '/api/policies/member-code-of-conduct');
+      return response.json();
+    },
+    retry: false,
+  });
+  const privacyPolicyQuery = useQuery<PublishedPrivacyPolicy>({
+    queryKey: ['/api/policies/privacy'],
+    queryFn: async () => {
+      const response = await apiRequest('GET', '/api/policies/privacy');
       return response.json();
     },
     retry: false,
@@ -116,6 +130,12 @@ export default function RegisterPage() {
   }, [codeOfConductQuery.data?.version, confirmedPolicyVersion, setValue, clearErrors]);
 
   useEffect(() => {
+    if (!privacyPolicyQuery.data?.version) return;
+    setValue('privacyAccepted', false);
+    clearErrors('privacyAccepted');
+  }, [privacyPolicyQuery.data?.version, setValue, clearErrors]);
+
+  useEffect(() => {
     if (!isCodeOfConductOpen || !codeOfConductContentRef.current) return;
     const content = codeOfConductContentRef.current;
     setHasReachedCodeOfConductEnd(
@@ -128,9 +148,18 @@ export default function RegisterPage() {
   };
 
   const onSubmit = async (data: RegisterForm) => {
+    if (!privacyPolicyQuery.data) {
+      toast({
+        title: '회원가입 실패',
+        description: '현재 개인정보처리방침을 불러올 수 없습니다. 다시 시도해주세요.',
+        variant: 'destructive',
+      });
+      return;
+    }
     await submitRegistration({
       data: {
         ...data,
+        privacyPolicyVersion: privacyPolicyQuery.data.version,
         codeOfConductPolicyVersion: codeOfConductQuery.data?.version,
       },
       userType,
@@ -370,6 +399,19 @@ export default function RegisterPage() {
                    {errors.privacyAccepted && (
                      <p id="error-registration-privacy" role="alert" className="text-sm text-destructive">{errors.privacyAccepted.message}</p>
                    )}
+                    <p className="ml-6 text-xs text-muted-foreground">
+                      {privacyPolicyQuery.data
+                        ? `정책 버전 ${privacyPolicyQuery.data.version} · 시행일 ${privacyPolicyQuery.data.effectiveDate}`
+                        : '개인정보처리방침을 확인하는 중...'}
+                    </p>
+                    {privacyPolicyQuery.isError && (
+                      <div role="alert" className="ml-6 flex items-center justify-between gap-2 text-sm text-destructive">
+                        <span>개인정보처리방침을 불러오지 못해 가입할 수 없습니다.</span>
+                        <Button type="button" size="sm" variant="outline" onClick={() => privacyPolicyQuery.refetch()}>
+                          다시 시도
+                        </Button>
+                      </div>
+                    )}
                     <div className="space-y-2 border-t border-border pt-3">
                       <div className="flex flex-wrap items-center justify-between gap-2">
                         <p className="text-sm font-medium">KSCC 회원 행동강령 및 윤리규정 (필수)</p>
@@ -433,15 +475,14 @@ export default function RegisterPage() {
                       )}
                     </div>
                    <p className="text-xs text-muted-foreground">
-                     정책 버전 {CURRENT_TERMS_VERSION} / 시행일 {POLICY_EFFECTIVE_DATE}
-                     <span className="sr-only"> 개인정보 처리방침 버전 {CURRENT_PRIVACY_POLICY_VERSION}</span>
+                      이용약관 버전 {CURRENT_TERMS_VERSION} / 시행일 {POLICY_EFFECTIVE_DATE}
                    </p>
                  </div>
                 
                 <Button 
                   type="submit" 
                   className="w-full" 
-                  disabled={isSubmitting}
+                  disabled={isSubmitting || !privacyPolicyQuery.data || !codeOfConductQuery.data}
                   data-testid="button-register"
                 >
                   {isSubmitting ? '가입 중...' : t('auth.register.submit')}

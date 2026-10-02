@@ -1,6 +1,5 @@
 import { ApiRequestError } from "@/lib/queryClient";
 import {
-  CURRENT_PRIVACY_POLICY_VERSION,
   CURRENT_TERMS_VERSION,
   type RegistrationConsentInput,
 } from "@shared/policies";
@@ -29,6 +28,7 @@ export interface RegisterSubmissionData {
   codeOfConductAccepted?: boolean;
   codeOfConductProcedureAccepted?: boolean;
   codeOfConductPolicyVersion?: number;
+  privacyPolicyVersion?: string;
 }
 
 export type RegisterUser = (
@@ -119,6 +119,8 @@ export async function submitRegistration({
     data.codeOfConductRead === true &&
     data.codeOfConductAccepted === true &&
     data.codeOfConductProcedureAccepted === true &&
+    typeof data.privacyPolicyVersion === "string" &&
+    data.privacyPolicyVersion.trim().length > 0 &&
     Number.isInteger(data.codeOfConductPolicyVersion) &&
     (data.codeOfConductPolicyVersion ?? 0) > 0
     ? {
@@ -129,7 +131,7 @@ export async function submitRegistration({
         },
         privacy: {
           agreed: true as const,
-          policyVersion: CURRENT_PRIVACY_POLICY_VERSION as typeof CURRENT_PRIVACY_POLICY_VERSION,
+          policyVersion: data.privacyPolicyVersion!,
           purpose: "account_privacy" as const,
         },
         codeOfConduct: {

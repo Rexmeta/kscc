@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useMutation, useQuery } from '@tanstack/react-query';
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
@@ -18,7 +18,14 @@ import { useLanguage } from '@/contexts/LanguageContext';
 import PageEditModal from '@/components/PageEditModal';
 import type { PostWithTranslations } from '@shared/schema';
 import { fetchJson } from '@/lib/queryClient';
-import { CURRENT_PRIVACY_POLICY_VERSION, POLICY_EFFECTIVE_DATE } from '@shared/policies';
+
+type PublishedPrivacyPolicy = {
+  version: string;
+  effectiveDate: string;
+  title: string;
+  content: string;
+  publishedAt: string;
+};
 
 const inquirySchema = z.object({
   category: z.string().min(1, '문의 분류를 선택해주세요'),
@@ -62,6 +69,12 @@ export default function ContactPage() {
   const canEditPage = isAdmin || hasPermission('page.update');
   const { language } = useLanguage();
   const [isEditModalOpen, setIsEditModalOpen] = useState(false);
+  const [acceptedPrivacyVersion, setAcceptedPrivacyVersion] = useState<string>();
+  const privacyPolicyQuery = useQuery<PublishedPrivacyPolicy>({
+    queryKey: ['/api/policies/privacy'],
+    queryFn: ({ signal }) => fetchJson('/api/policies/privacy', { signal }),
+    retry: false,
+  });
   
   const { data: page } = useQuery<PostWithTranslations>({
     queryKey: ['/api/posts/slug', 'contact', language],
@@ -88,21 +101,31 @@ export default function ContactPage() {
 
   const content = parseContent();
   
-  const { register, handleSubmit, formState: { errors }, reset, setValue, watch } = useForm<InquiryForm>({
+  const { register, handleSubmit, formState: { errors }, reset, setValue, watch, clearErrors } = useForm<InquiryForm>({
     resolver: zodResolver(inquirySchema),
     defaultValues: {
       privacy: false,
     }
   });
 
+  useEffect(() => {
+    if (!privacyPolicyQuery.data?.version) return;
+    setAcceptedPrivacyVersion(undefined);
+    setValue('privacy', false);
+    clearErrors('privacy');
+  }, [privacyPolicyQuery.data?.version, setValue, clearErrors]);
+
   const inquiryMutation = useMutation({
     mutationFn: async (data: InquiryForm) => {
+      if (!privacyPolicyQuery.data || acceptedPrivacyVersion !== privacyPolicyQuery.data.version) {
+        throw new Error('개인정보처리방침이 변경되었습니다. 최신 문안을 확인하고 다시 동의해주세요.');
+      }
       const { privacy, ...inquiryData } = data;
       const response = await apiRequest('POST', '/api/inquiries', {
         ...inquiryData,
         privacyConsent: {
           agreed: privacy,
-          policyVersion: CURRENT_PRIVACY_POLICY_VERSION,
+          policyVersion: acceptedPrivacyVersion,
           purpose: 'inquiry_privacy',
         },
       });
@@ -276,8 +299,13 @@ export default function ContactPage() {
                 <div className="flex items-start gap-2">
                   <Checkbox
                     id="privacy"
+                    disabled={!privacyPolicyQuery.data}
                     checked={watch('privacy')}
-                    onCheckedChange={(checked) => setValue('privacy', !!checked, { shouldValidate: true })}
+                    onCheckedChange={(checked) => {
+                      const agreed = checked === true;
+                      setValue('privacy', agreed, { shouldValidate: true });
+                      setAcceptedPrivacyVersion(agreed ? privacyPolicyQuery.data?.version : undefined);
+                    }}
                     aria-describedby={errors.privacy ? 'error-privacy' : undefined}
                     data-testid="checkbox-privacy"
                   />
@@ -285,10 +313,20 @@ export default function ContactPage() {
                     {t('contact.form.privacy')}{' '}
                   <a href="/privacy" className="text-primary hover:underline" target="_blank" rel="noopener noreferrer">보기</a>
                      <span className="mt-1 block text-xs text-muted-foreground">
-                       정책 버전 {CURRENT_PRIVACY_POLICY_VERSION} · 시행일 {POLICY_EFFECTIVE_DATE}
+                       {privacyPolicyQuery.data
+                         ? `정책 버전 ${privacyPolicyQuery.data.version} · 시행일 ${privacyPolicyQuery.data.effectiveDate}`
+                         : '개인정보처리방침을 불러오는 중...'}
                      </span>
                   </label>
                 </div>
+                {privacyPolicyQuery.isError && (
+                  <div role="alert" className="flex items-center justify-between gap-2 text-sm text-destructive">
+                    <span>개인정보처리방침을 불러오지 못했습니다.</span>
+                    <Button type="button" size="sm" variant="outline" onClick={() => privacyPolicyQuery.refetch()}>
+                      다시 시도
+                    </Button>
+                  </div>
+                )}
                 {errors.privacy && (
                   <p id="error-privacy" role="alert" className="text-sm text-destructive">{errors.privacy.message}</p>
                 )}
@@ -296,7 +334,7 @@ export default function ContactPage() {
                 <Button
                   type="submit"
                   className="w-full"
-                  disabled={inquiryMutation.isPending}
+                  disabled={inquiryMutation.isPending || !privacyPolicyQuery.data}
                   data-testid="button-submit-inquiry"
                 >
                   <Send className="h-4 w-4" />

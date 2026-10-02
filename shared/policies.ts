@@ -1,10 +1,6 @@
 import { z } from "zod";
 
-/**
- * These identifiers are part of the consent contract.  Change them only
- * when the corresponding published document has been reviewed and replaced.
- */
-export const CURRENT_PRIVACY_POLICY_VERSION = "2026-09-04";
+/** Terms remain code-managed; privacy policy versions are loaded from publication history. */
 export const CURRENT_TERMS_VERSION = "2026-09-04";
 export const POLICY_EFFECTIVE_DATE = "2026-09-04";
 
@@ -26,7 +22,7 @@ export const registrationConsentSchema = z.object({
   }).strict(),
   privacy: z.object({
     agreed: z.literal(true),
-    policyVersion: z.literal(CURRENT_PRIVACY_POLICY_VERSION),
+    policyVersion: z.string().trim().min(1).max(100),
     purpose: z.literal("account_privacy"),
   }).strict(),
   codeOfConduct: z.object({
@@ -50,7 +46,7 @@ export const registrationConsentSchema = z.object({
 
 export const inquiryConsentSchema = z.object({
   agreed: z.literal(true),
-  policyVersion: z.literal(CURRENT_PRIVACY_POLICY_VERSION),
+  policyVersion: z.string().trim().min(1).max(100),
   purpose: z.literal("inquiry_privacy"),
 }).strict();
 

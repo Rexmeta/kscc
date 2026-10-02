@@ -2,7 +2,7 @@ import {
   users, members, eventRegistrations, inquiries, inquiryReplies, partners,
   posts, postTranslations, postTranslationHistory, postMeta, organizationMembers,
   tiers, roles, userMemberships, surveySettings, surveySettingsHistory, consentEvidence,
-  consentEvidenceAccessLog, memberCodeOfConductVersions,
+  consentEvidenceAccessLog, memberCodeOfConductVersions, privacyPolicyVersions,
   wechatIdentities, authHandoffs,
   type User, type InsertUser, type Member, type InsertMember,
   type EventRegistration, type InsertEventRegistration,
@@ -38,6 +38,8 @@ import {
 import type { ConsentPurpose } from "@shared/policies";
 import { MEMBER_CODE_OF_CONDUCT_POLICY_LOCK } from "@shared/memberCodeOfConduct";
 import { StaleMemberCodeOfConductConsentError } from "./memberCodeOfConduct";
+import { StalePrivacyPolicyConsentError } from "./privacyPolicy";
+import { PRIVACY_POLICY_LOCK } from "@shared/privacyPolicy";
 import {
   CONSENT_EVIDENCE_ACCESS_LOG_CLEANUP_BATCH_SIZE,
 } from "./consentEvidenceRetention";
@@ -777,6 +779,18 @@ export class DatabaseStorage implements IStorage {
     consents?: readonly ConsentEvidenceInput[],
   ): Promise<User> {
     return await db.transaction(async (tx) => {
+      const privacyConsent = consents?.find(({ purpose }) => purpose === "account_privacy");
+      if (privacyConsent) {
+        await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${PRIVACY_POLICY_LOCK}))`);
+        const [latestPrivacyPolicy] = await tx
+          .select({ version: privacyPolicyVersions.version })
+          .from(privacyPolicyVersions)
+          .orderBy(desc(privacyPolicyVersions.sequence))
+          .limit(1);
+        if (!latestPrivacyPolicy || latestPrivacyPolicy.version !== privacyConsent.policyVersion) {
+          throw new StalePrivacyPolicyConsentError();
+        }
+      }
       const conductContentConsent = consents?.find(
         ({ purpose }) => purpose === "account_code_of_conduct",
       );
@@ -835,6 +849,18 @@ export class DatabaseStorage implements IStorage {
     consents?: readonly ConsentEvidenceInput[],
   ): Promise<{ user: User; member: Member }> {
     return await db.transaction(async (tx) => {
+      const privacyConsent = consents?.find(({ purpose }) => purpose === "account_privacy");
+      if (privacyConsent) {
+        await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${PRIVACY_POLICY_LOCK}))`);
+        const [latestPrivacyPolicy] = await tx
+          .select({ version: privacyPolicyVersions.version })
+          .from(privacyPolicyVersions)
+          .orderBy(desc(privacyPolicyVersions.sequence))
+          .limit(1);
+        if (!latestPrivacyPolicy || latestPrivacyPolicy.version !== privacyConsent.policyVersion) {
+          throw new StalePrivacyPolicyConsentError();
+        }
+      }
       const conductContentConsent = consents?.find(
         ({ purpose }) => purpose === "account_code_of_conduct",
       );
@@ -2162,6 +2188,17 @@ export class DatabaseStorage implements IStorage {
     const duplicateWindowStart = new Date(Date.now() - 15 * 60 * 1000);
 
     return db.transaction(async (tx) => {
+      if (consent?.purpose === "inquiry_privacy") {
+        await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${PRIVACY_POLICY_LOCK}))`);
+        const [latestPrivacyPolicy] = await tx
+          .select({ version: privacyPolicyVersions.version })
+          .from(privacyPolicyVersions)
+          .orderBy(desc(privacyPolicyVersions.sequence))
+          .limit(1);
+        if (!latestPrivacyPolicy || latestPrivacyPolicy.version !== consent.policyVersion) {
+          throw new StalePrivacyPolicyConsentError();
+        }
+      }
       // Serialize matching submissions by email so concurrent retries cannot
       // both pass the duplicate check.
       await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${`inquiry:${inquiry.email}`}))`);

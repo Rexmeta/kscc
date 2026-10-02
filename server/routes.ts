@@ -74,6 +74,15 @@ import {
   StaleMemberCodeOfConductConsentError,
 } from "./memberCodeOfConduct";
 import {
+  ensurePrivacyPolicyPage,
+  getCurrentPrivacyPolicy,
+  getPrivacyPolicyVersion,
+  InvalidPrivacyPolicyPublicationError,
+  listPrivacyPolicyVersions,
+  publishPrivacyPolicy,
+  StalePrivacyPolicyConsentError,
+} from "./privacyPolicy";
+import {
   clearAuthSessionCookie,
   ensureCsrfCookie,
   getCsrfToken,
@@ -469,9 +478,98 @@ export async function registerRoutes(app: Express): Promise<Server> {
   app.use(csrfProtection);
 
   await ensureMemberCodeOfConductPage();
+  await ensurePrivacyPolicyPage();
 
   // Mount Posts API router
   app.use("/api/posts", postsRouter);
+
+  app.get("/api/policies/privacy", async (_req, res) => {
+    try {
+      const policy = await getCurrentPrivacyPolicy();
+      if (!policy) return res.status(404).json({ message: "게시된 개인정보처리방침이 없습니다." });
+      res.set("Cache-Control", "no-store");
+      return res.json({
+        version: policy.version,
+        effectiveDate: policy.effectiveDate,
+        title: policy.title,
+        content: policy.content,
+        publishedAt: policy.publishedAt.toISOString(),
+      });
+    } catch {
+      return res.status(500).json({ message: "개인정보처리방침을 불러오지 못했습니다." });
+    }
+  });
+
+  app.get(
+    "/api/admin/policies/privacy/versions",
+    authenticateToken,
+    requireAdminOrPermission("page.read"),
+    async (_req, res) => {
+      try {
+        return res.json({ versions: await listPrivacyPolicyVersions() });
+      } catch {
+        return res.status(500).json({ message: "개인정보처리방침 버전 이력을 불러오지 못했습니다." });
+      }
+    },
+  );
+
+  app.get(
+    "/api/admin/policies/privacy/versions/:version",
+    authenticateToken,
+    requireAdminOrAnyPermission("page.read", "consent.read"),
+    async (req, res) => {
+      const version = z.string().trim().min(1).max(100).safeParse(req.params.version);
+      if (!version.success) {
+        return res.status(400).json({ message: "올바른 개인정보처리방침 버전을 입력해주세요." });
+      }
+      try {
+        const policy = await getPrivacyPolicyVersion(version.data);
+        if (!policy) return res.status(404).json({ message: "개인정보처리방침 버전을 찾을 수 없습니다." });
+        return res.json({
+          version: policy.version,
+          effectiveDate: policy.effectiveDate,
+          title: policy.title,
+          content: policy.content,
+          publishedAt: policy.publishedAt.toISOString(),
+          publishedByName: policy.publishedByName || "알 수 없음",
+        });
+      } catch {
+        return res.status(500).json({ message: "개인정보처리방침 버전을 불러오지 못했습니다." });
+      }
+    },
+  );
+
+  app.post(
+    "/api/admin/policies/privacy/publish",
+    authenticateToken,
+    requireAdminOrPermission("page.update"),
+    async (req, res) => {
+      const body = z.object({
+        version: z.string().trim().min(1).max(100),
+        effectiveDate: z.string().trim().min(1).max(200),
+        content: z.string().min(1).max(100_000).refine((value) => value.trim().length > 0),
+      }).strict().safeParse(req.body);
+      if (!body.success) {
+        return res.status(400).json({ message: "문안, 시행일, 버전을 확인해주세요." });
+      }
+      try {
+        const published = await publishPrivacyPolicy(body.data, req.user!.id);
+        return res.json({
+          version: published.version,
+          effectiveDate: published.effectiveDate,
+          publishedAt: published.publishedAt.toISOString(),
+        });
+      } catch (error) {
+        if (error instanceof InvalidPrivacyPolicyPublicationError) {
+          return res.status(400).json({ message: error.message });
+        }
+        if (isUniqueViolation(error)) {
+          return res.status(409).json({ message: "이미 사용 중인 정책 버전입니다. 새 버전을 입력해주세요." });
+        }
+        return res.status(500).json({ message: "개인정보처리방침 게시에 실패했습니다." });
+      }
+    },
+  );
 
   app.get("/api/policies/member-code-of-conduct", async (_req, res) => {
     try {
@@ -1183,6 +1281,13 @@ export async function registerRoutes(app: Express): Promise<Server> {
         ...baseUserData
       } = requestBody;
       const consents = registrationConsentSchema.parse(requestedConsents);
+      const currentPrivacyPolicy = await getCurrentPrivacyPolicy();
+      if (!currentPrivacyPolicy) {
+        return res.status(503).json({ message: "개인정보처리방침을 확인할 수 없어 가입을 처리할 수 없습니다." });
+      }
+      if (consents.privacy.policyVersion !== currentPrivacyPolicy.version) {
+        return res.status(409).json({ message: "개인정보처리방침이 변경되었습니다. 최신 문안을 확인하고 다시 동의해주세요." });
+      }
       const currentCodeOfConduct = await getCurrentMemberCodeOfConduct();
       if (!currentCodeOfConduct) {
         return res.status(503).json({ message: "회원 행동강령을 확인할 수 없어 가입을 처리할 수 없습니다." });
@@ -1263,6 +1368,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
       }
       if (error instanceof StaleMemberCodeOfConductConsentError) {
         return res.status(409).json({ message: "회원 행동강령이 변경되었습니다. 최신 전문을 확인하고 다시 동의해주세요." });
+      }
+      if (error instanceof StalePrivacyPolicyConsentError) {
+        return res.status(409).json({ message: "개인정보처리방침이 변경되었습니다. 최신 문안을 확인하고 다시 동의해주세요." });
       }
       if (isUniqueViolation(error)) {
         return res.status(400).json({ message: "User already exists" });
@@ -2376,6 +2484,13 @@ export async function registerRoutes(app: Express): Promise<Server> {
         : {};
       const { privacyConsent, ...inquiryBody } = requestBody;
       const consent = inquiryConsentSchema.parse(privacyConsent);
+      const currentPrivacyPolicy = await getCurrentPrivacyPolicy();
+      if (!currentPrivacyPolicy) {
+        return res.status(503).json({ message: "개인정보처리방침을 확인할 수 없어 문의를 접수할 수 없습니다." });
+      }
+      if (consent.policyVersion !== currentPrivacyPolicy.version) {
+        return res.status(409).json({ message: "개인정보처리방침이 변경되었습니다. 최신 문안을 확인하고 다시 동의해주세요." });
+      }
       const inquiryData = insertInquirySchema.parse(inquiryBody);
       const inquiry = await storage.createInquiry(inquiryData, {
         purpose: consent.purpose,
@@ -2385,6 +2500,9 @@ export async function registerRoutes(app: Express): Promise<Server> {
     } catch (error) {
       if (error instanceof DuplicateInquiryError) {
         return res.status(429).json({ message: "A matching inquiry was submitted recently" });
+      }
+      if (error instanceof StalePrivacyPolicyConsentError) {
+        return res.status(409).json({ message: "개인정보처리방침이 변경되었습니다. 최신 문안을 확인하고 다시 동의해주세요." });
       }
       if (error instanceof z.ZodError) {
         return res.status(400).json({ message: error.errors[0]?.message || "Invalid inquiry data" });

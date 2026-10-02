@@ -62,8 +62,12 @@ export function ConsentEvidenceDialog({
 }) {
   const { toast } = useToast();
   const [selectedConductVersion, setSelectedConductVersion] = useState<number | null>(null);
+  const [selectedPrivacyVersion, setSelectedPrivacyVersion] = useState<string | null>(null);
   useEffect(() => {
-    if (!open) setSelectedConductVersion(null);
+    if (!open) {
+      setSelectedConductVersion(null);
+      setSelectedPrivacyVersion(null);
+    }
   }, [open]);
   const path = evidencePath(subjectType, subjectId);
   const evidenceQuery = useQuery<ConsentEvidenceResponse>({
@@ -90,6 +94,24 @@ export function ConsentEvidenceDialog({
       return response.json();
     },
     enabled: selectedConductVersion !== null,
+  });
+  const privacyPolicyVersionPath = selectedPrivacyVersion === null
+    ? ''
+    : `/api/admin/policies/privacy/versions/${encodeURIComponent(selectedPrivacyVersion)}`;
+  const privacyPolicyVersionQuery = useQuery<{
+    version: string;
+    effectiveDate: string;
+    title: string;
+    content: string;
+    publishedAt: string;
+    publishedByName: string;
+  }>({
+    queryKey: [privacyPolicyVersionPath],
+    queryFn: async () => {
+      const response = await apiRequest('GET', privacyPolicyVersionPath);
+      return response.json();
+    },
+    enabled: selectedPrivacyVersion !== null,
   });
 
   const handleExport = async () => {
@@ -180,6 +202,17 @@ export function ConsentEvidenceDialog({
                         >
                           원문 보기
                         </Button>
+                      ) : entry.purpose === 'account_privacy' || entry.purpose === 'inquiry_privacy' ? (
+                        <Button
+                          type="button"
+                          variant="link"
+                          size="sm"
+                          className="h-auto p-0"
+                          onClick={() => setSelectedPrivacyVersion(entry.policyVersion)}
+                          data-testid={`button-view-consented-privacy-policy-${entry.policyVersion}`}
+                        >
+                          원문 보기
+                        </Button>
                       ) : '—'}
                     </TableCell>
                     <TableCell>{formatDate(entry.consentedAt)}</TableCell>
@@ -223,6 +256,38 @@ export function ConsentEvidenceDialog({
           <Button type="button" variant="outline" onClick={() => setSelectedConductVersion(null)}>
             닫기
           </Button>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog
+        open={selectedPrivacyVersion !== null}
+        onOpenChange={(isOpen) => !isOpen && setSelectedPrivacyVersion(null)}
+      >
+        <DialogContent className="max-h-[90vh] max-w-4xl overflow-y-auto">
+          <DialogHeader>
+            <DialogTitle>
+              개인정보처리방침 {privacyPolicyVersionQuery.data?.version || selectedPrivacyVersion}
+            </DialogTitle>
+            <DialogDescription>
+              {privacyPolicyVersionQuery.data
+                ? `시행일 ${privacyPolicyVersionQuery.data.effectiveDate} · ${formatDate(privacyPolicyVersionQuery.data.publishedAt)} · ${privacyPolicyVersionQuery.data.publishedByName || '초기 게시'}`
+                : '동의 당시 게시된 개인정보처리방침 원문입니다.'}
+            </DialogDescription>
+          </DialogHeader>
+          {privacyPolicyVersionQuery.isLoading && (
+            <p className="py-8 text-center text-sm text-muted-foreground">원문을 불러오는 중...</p>
+          )}
+          {privacyPolicyVersionQuery.isError && (
+            <p role="alert" className="py-8 text-center text-sm text-destructive">원문을 불러오지 못했습니다.</p>
+          )}
+          {privacyPolicyVersionQuery.data && (
+            <pre className="max-h-[65vh] overflow-y-auto whitespace-pre-wrap break-words rounded-md border bg-muted/20 p-4 font-sans text-sm leading-7">
+              {privacyPolicyVersionQuery.data.content}
+            </pre>
+          )}
+          <div className="flex justify-end">
+            <Button type="button" variant="outline" onClick={() => setSelectedPrivacyVersion(null)}>닫기</Button>
+          </div>
         </DialogContent>
       </Dialog>
     </Dialog>

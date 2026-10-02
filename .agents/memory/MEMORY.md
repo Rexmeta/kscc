@@ -23,3 +23,4 @@
 - [Member-service seed imports](member-service-seed-import.md) — validate the workbook itself; stage every source row and require review before any public projection.
 - [Production directory baseline](production-directory-baseline.md) — publish-time data overwrite may leave production empty; restore only the approved baseline when the directory has no rows.
 - [Member conduct policy text](member-conduct-policy.md) — preserve the supplied Korean original verbatim; legal review, rewriting, and unprovided translations are out of scope.
+- [Privacy policy source handling](privacy-policy-source.md) — preserve the supplied Korean policy and unresolved placeholders; do not infer owner/contact details or create legal translations.

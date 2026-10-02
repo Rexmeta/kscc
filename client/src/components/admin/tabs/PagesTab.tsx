@@ -8,6 +8,8 @@ import { Edit } from 'lucide-react';
 import PageEditModal from '@/components/PageEditModal';
 import { MemberCodeOfConductEditModal } from '@/components/admin/MemberCodeOfConductEditModal';
 import { MEMBER_CODE_OF_CONDUCT_SLUG } from '@shared/memberCodeOfConduct';
+import { PRIVACY_POLICY_SLUG } from '@shared/privacyPolicy';
+import { PrivacyPolicyEditModal } from '@/components/admin/PrivacyPolicyEditModal';
 import type { PostWithTranslations } from '@shared/schema';
 import { useAdminPageTranslationHistory, useAdminPosts } from '@/hooks/useAdminData';
 import { QueryState } from '@/components/QueryState';
@@ -26,6 +28,7 @@ export function PagesTab({
   const [selectedPage, setSelectedPage] = useState<PostWithTranslations | null>(null);
   const [pageEditModalOpen, setPageEditModalOpen] = useState(false);
   const [codeOfConductModalOpen, setCodeOfConductModalOpen] = useState(false);
+  const [privacyPolicyModalOpen, setPrivacyPolicyModalOpen] = useState(false);
   const [historyPage, setHistoryPage] = useState(1);
   const [page, setPage] = useState(1);
   const [searchInput, setSearchInput] = useState('');
@@ -100,10 +103,10 @@ export function PagesTab({
                >
                 <div className="flex-1">
                    <h4 className="font-medium">
-                     {page.slug === 'home' ? '홈 화면' : (translation?.title || page.slug)}
+                      {page.slug === 'home' ? '홈 화면' : (translation?.title || page.slug)}
                    </h4>
                   <p className="text-sm text-muted-foreground">
-                     {page.slug === 'home' ? '/' : `/${page.slug}`} • {page.status}
+                     {page.slug === 'home' ? '/' : page.slug === PRIVACY_POLICY_SLUG ? '/privacy' : `/${page.slug}`} • {page.status}
                   </p>
                   <p className="text-xs text-muted-foreground mt-1 line-clamp-1">
                     {translation?.excerpt || '페이지 설명 없음'}
@@ -116,8 +119,10 @@ export function PagesTab({
                        variant="outline"
                        onClick={() => {
                          setSelectedPage(page);
-                          if (page.slug === MEMBER_CODE_OF_CONDUCT_SLUG) {
+                           if (page.slug === MEMBER_CODE_OF_CONDUCT_SLUG) {
                             setCodeOfConductModalOpen(true);
+                           } else if (page.slug === PRIVACY_POLICY_SLUG) {
+                             setPrivacyPolicyModalOpen(true);
                           } else {
                             setPageEditModalOpen(true);
                           }
@@ -221,6 +226,15 @@ export function PagesTab({
               isOpen={codeOfConductModalOpen}
               onClose={() => {
                 setCodeOfConductModalOpen(false);
+                setSelectedPage(null);
+              }}
+              page={selectedPage}
+            />
+          ) : selectedPage.slug === PRIVACY_POLICY_SLUG ? (
+            <PrivacyPolicyEditModal
+              isOpen={privacyPolicyModalOpen}
+              onClose={() => {
+                setPrivacyPolicyModalOpen(false);
                 setSelectedPage(null);
               }}
               page={selectedPage}

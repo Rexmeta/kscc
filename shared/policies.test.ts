@@ -1,7 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import {
-  CURRENT_PRIVACY_POLICY_VERSION,
   CURRENT_TERMS_VERSION,
   inquiryConsentSchema,
   registrationConsentSchema,
@@ -15,7 +14,7 @@ const validRegistration = {
   },
   privacy: {
     agreed: true,
-    policyVersion: CURRENT_PRIVACY_POLICY_VERSION,
+    policyVersion: "v1.0",
     purpose: "account_privacy",
   },
   codeOfConduct: {
@@ -31,11 +30,15 @@ const validRegistration = {
   },
 } as const;
 
-test("registration consent requires both current policy records", () => {
+test("registration consent requires policy versions and matching conduct records", () => {
   assert.deepEqual(registrationConsentSchema.parse(validRegistration), validRegistration);
   assert.throws(() => registrationConsentSchema.parse({
     ...validRegistration,
     privacy: { ...validRegistration.privacy, agreed: false },
+  }));
+  assert.throws(() => registrationConsentSchema.parse({
+    ...validRegistration,
+    privacy: { ...validRegistration.privacy, policyVersion: " " },
   }));
   assert.throws(() => registrationConsentSchema.parse({
     ...validRegistration,
@@ -61,24 +64,24 @@ test("registration consent requires both current policy records", () => {
   }));
 });
 
-test("inquiry consent requires the current purpose and policy version", () => {
+test("inquiry consent requires a non-empty policy version and the inquiry purpose", () => {
   assert.deepEqual(inquiryConsentSchema.parse({
     agreed: true,
-    policyVersion: CURRENT_PRIVACY_POLICY_VERSION,
+    policyVersion: "v2.0",
     purpose: "inquiry_privacy",
   }), {
     agreed: true,
-    policyVersion: CURRENT_PRIVACY_POLICY_VERSION,
+    policyVersion: "v2.0",
     purpose: "inquiry_privacy",
   });
   assert.throws(() => inquiryConsentSchema.parse({
     agreed: true,
-    policyVersion: "2024-01-01",
+    policyVersion: "",
     purpose: "inquiry_privacy",
   }));
   assert.throws(() => inquiryConsentSchema.parse({
     agreed: true,
-    policyVersion: CURRENT_PRIVACY_POLICY_VERSION,
+    policyVersion: "v1.0",
     purpose: "account_privacy",
   }));
 });

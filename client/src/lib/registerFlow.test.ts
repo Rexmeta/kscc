@@ -26,6 +26,7 @@ const fullyConsentedRegistrationData: RegisterSubmissionData = {
   codeOfConductAccepted: true,
   codeOfConductProcedureAccepted: true,
   codeOfConductPolicyVersion: 7,
+  privacyPolicyVersion: "v1.0",
 };
 
 function installLocalStorage() {
@@ -156,7 +157,7 @@ test("successful registration still shows success and navigates", async () => {
         },
         privacy: {
           agreed: true,
-          policyVersion: "2026-09-04",
+          policyVersion: "v1.0",
           purpose: "account_privacy",
         },
         codeOfConduct: {
@@ -245,7 +246,7 @@ test("company registration forwards company information", async () => {
         },
         privacy: {
           agreed: true,
-          policyVersion: "2026-09-04",
+          policyVersion: "v1.0",
           purpose: "account_privacy",
         },
         codeOfConduct: {

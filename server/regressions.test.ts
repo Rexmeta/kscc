@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import { execFileSync } from "node:child_process";
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { after, test } from "node:test";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
@@ -15,6 +15,7 @@ import {
   consentEvidence,
   consentEvidenceAccessLog,
   memberCodeOfConductVersions,
+  privacyPolicyVersions,
   insertInquiryReplySchema,
   insertInquirySchema,
   insertPartnerSchema,
@@ -81,9 +82,14 @@ import {
 import { getSurveyStatus, isSurveyVisible } from "@shared/survey";
 import { INITIAL_MEMBER_CODE_OF_CONDUCT_CONTENT } from "@shared/memberCodeOfConduct";
 import {
-  CURRENT_PRIVACY_POLICY_VERSION,
   CURRENT_TERMS_VERSION,
 } from "@shared/policies";
+import {
+  INITIAL_PRIVACY_POLICY_VERSION,
+  LEGACY_PRIVACY_POLICY_CONTENT,
+  LEGACY_PRIVACY_POLICY_VERSION,
+  PRIVACY_POLICY_SLUG,
+} from "@shared/privacyPolicy";
 import {
   canAccessObject,
   ObjectPermission,
@@ -243,6 +249,18 @@ test(
     });
     let consentedRegistrationUserId: string | undefined;
     let companyRegistrationUserId: string | undefined;
+    let privacyPolicyTestUserId: string | undefined;
+    let privacyPolicyTestInquiryId: string | undefined;
+    let privacyPolicyTestVersion: string | undefined;
+    let privacyPolicyPostId: string | undefined;
+    let privacyPolicyTranslationId: string | undefined;
+    let originalPrivacyHistoryIds: string[] = [];
+    let originalPrivacyPolicy: {
+      version: string;
+      effectiveDate: string;
+      title: string;
+      content: string;
+    } | undefined;
     await db
       .update(users)
       .set({ password: await bcrypt.hash("initial-password", BCRYPT_WORK_FACTOR - 2) })
@@ -323,6 +341,59 @@ test(
       assert.equal(publishedPolicy.title, "KSCC 회원 행동강령 및 윤리규정");
       assert.ok(publishedPolicy.version > 0);
       assert.ok(publishedPolicy.content.length > 0);
+
+      const privacyPolicyResponse = await request("/api/policies/privacy");
+      assert.equal(privacyPolicyResponse.status, 200);
+      originalPrivacyPolicy = privacyPolicyResponse.body as typeof originalPrivacyPolicy;
+      assert.ok(originalPrivacyPolicy);
+      assert.ok(originalPrivacyPolicy.version);
+      assert.ok(originalPrivacyPolicy.effectiveDate);
+      const suppliedPrivacyPolicy = readFileSync(
+        join(process.cwd(), "attached_assets", "Pasted-KSCC-KR-Replit-KSCC-KR-KSCC-https--1790940448154_1790940448161.txt"),
+        "utf8",
+      );
+      assert.equal(originalPrivacyPolicy.content, suppliedPrivacyPolicy);
+      assert.equal(originalPrivacyPolicy.version, INITIAL_PRIVACY_POLICY_VERSION);
+      const legacyPrivacyPolicyResponse = await request(
+        `/api/admin/policies/privacy/versions/${encodeURIComponent(LEGACY_PRIVACY_POLICY_VERSION)}`,
+        { token: issueAuthToken(admin, process.env.SESSION_SECRET!) },
+      );
+      assert.equal(legacyPrivacyPolicyResponse.status, 200);
+      assert.equal(
+        (legacyPrivacyPolicyResponse.body as { content: string }).content,
+        LEGACY_PRIVACY_POLICY_CONTENT,
+      );
+      const [privacyPage] = await db.select().from(posts).where(eq(posts.slug, PRIVACY_POLICY_SLUG)).limit(1);
+      assert.ok(privacyPage);
+      privacyPolicyPostId = privacyPage.id;
+      const [privacyTranslation] = await db
+        .select()
+        .from(postTranslations)
+        .where(and(
+          eq(postTranslations.postId, privacyPage.id),
+          eq(postTranslations.locale, "ko"),
+        ))
+        .limit(1);
+      assert.ok(privacyTranslation);
+      privacyPolicyTranslationId = privacyTranslation.id;
+      originalPrivacyHistoryIds = (await db
+        .select({ id: postTranslationHistory.id })
+        .from(postTranslationHistory)
+        .where(eq(postTranslationHistory.postId, privacyPage.id)))
+        .map(({ id }) => id);
+
+      const userTokenForPolicyDeniedCheck = issueAuthToken(user, process.env.SESSION_SECRET!);
+      const deniedPrivacyPublish = await request("/api/admin/policies/privacy/publish", {
+        token: userTokenForPolicyDeniedCheck,
+        method: "POST",
+        body: {
+          version: `denied-${suffix}`,
+          effectiveDate: originalPrivacyPolicy.effectiveDate,
+          content: originalPrivacyPolicy.content,
+        },
+      });
+      assert.equal(deniedPrivacyPublish.status, 403);
+
       const [initialPolicyVersion] = await db
         .select()
         .from(memberCodeOfConductVersions)
@@ -338,7 +409,7 @@ test(
         },
         privacy: {
           agreed: true,
-          policyVersion: CURRENT_PRIVACY_POLICY_VERSION,
+          policyVersion: originalPrivacyPolicy.version,
           purpose: "account_privacy",
         },
         codeOfConduct: {
@@ -505,7 +576,7 @@ test(
         [
           { purpose: "account_code_of_conduct", policyVersion: String(publishedPolicy.version) },
           { purpose: "account_code_of_conduct_procedure", policyVersion: String(publishedPolicy.version) },
-          { purpose: "account_privacy", policyVersion: CURRENT_PRIVACY_POLICY_VERSION },
+          { purpose: "account_privacy", policyVersion: INITIAL_PRIVACY_POLICY_VERSION },
           { purpose: "account_terms", policyVersion: CURRENT_TERMS_VERSION },
         ].sort((left, right) => left.purpose.localeCompare(right.purpose)),
       );
@@ -541,6 +612,141 @@ test(
         entry.purpose === "account_terms" ||
         entry.purpose === "account_privacy",
       ));
+
+      privacyPolicyTestVersion = `test-${suffix}`;
+      const nextPrivacyContent = originalPrivacyPolicy.content.replace(
+        /^버전:\s*.*$/m,
+        `버전: ${privacyPolicyTestVersion}`,
+      );
+      const privacyPublisherToken = issueAuthToken(admin, process.env.SESSION_SECRET!);
+      const publishPrivacyPolicy = await request("/api/admin/policies/privacy/publish", {
+        token: privacyPublisherToken,
+        method: "POST",
+        body: {
+          version: privacyPolicyTestVersion,
+          effectiveDate: originalPrivacyPolicy.effectiveDate,
+          content: nextPrivacyContent,
+        },
+      });
+      assert.equal(publishPrivacyPolicy.status, 200);
+      const changedPrivacyPolicyResponse = await request("/api/policies/privacy");
+      assert.equal(changedPrivacyPolicyResponse.status, 200);
+      assert.equal(
+        (changedPrivacyPolicyResponse.body as { version: string }).version,
+        privacyPolicyTestVersion,
+      );
+      assert.equal(
+        (changedPrivacyPolicyResponse.body as { content: string }).content,
+        nextPrivacyContent,
+      );
+
+      const oldPrivacyPolicyVersionResponse = await request(
+        `/api/admin/policies/privacy/versions/${encodeURIComponent(originalPrivacyPolicy.version)}`,
+        { token: privacyPublisherToken },
+      );
+      assert.equal(oldPrivacyPolicyVersionResponse.status, 200);
+      assert.equal(
+        (oldPrivacyPolicyVersionResponse.body as { content: string }).content,
+        originalPrivacyPolicy.content,
+      );
+
+      const stalePrivacyRegistration = await request("/api/auth/register", {
+        method: "POST",
+        body: {
+          name: "Stale Privacy Consent",
+          email: `stale-privacy-${suffix}@example.test`,
+          password: "strong-password",
+          userType: "staff",
+          consents: {
+            ...currentRegistrationConsents,
+            privacy: {
+              ...currentRegistrationConsents.privacy,
+              policyVersion: originalPrivacyPolicy.version,
+            },
+          },
+        },
+      });
+      assert.equal(stalePrivacyRegistration.status, 409);
+      currentRegistrationConsents.privacy.policyVersion = privacyPolicyTestVersion;
+
+      const currentPrivacyRegistration = await request("/api/auth/register", {
+        method: "POST",
+        body: {
+          name: "Current Privacy Consent",
+          email: `current-privacy-${suffix}@example.test`,
+          password: "strong-password",
+          userType: "staff",
+          consents: {
+            ...currentRegistrationConsents,
+            privacy: {
+              ...currentRegistrationConsents.privacy,
+              policyVersion: privacyPolicyTestVersion,
+            },
+          },
+        },
+      });
+      assert.equal(currentPrivacyRegistration.status, 200);
+      privacyPolicyTestUserId = (currentPrivacyRegistration.body as { user: { id: string } }).user.id;
+      const [currentPrivacyEvidence] = await db
+        .select({ policyVersion: consentEvidence.policyVersion })
+        .from(consentEvidence)
+        .where(and(
+          eq(consentEvidence.userId, privacyPolicyTestUserId),
+          eq(consentEvidence.purpose, "account_privacy"),
+        ))
+        .limit(1);
+      assert.equal(currentPrivacyEvidence?.policyVersion, privacyPolicyTestVersion);
+
+      const inquiryEmail = `privacy-version-${suffix}@example.test`;
+      const currentPrivacyInquiry = await request("/api/inquiries", {
+        method: "POST",
+        body: {
+          category: "membership",
+          name: "Privacy Version Inquiry",
+          email: inquiryEmail,
+          subject: "Privacy policy version test",
+          message: "Consent version consistency test",
+          privacyConsent: {
+            agreed: true,
+            policyVersion: privacyPolicyTestVersion,
+            purpose: "inquiry_privacy",
+          },
+        },
+      });
+      assert.equal(currentPrivacyInquiry.status, 201);
+      const [privacyInquiry] = await db
+        .select()
+        .from(inquiries)
+        .where(eq(inquiries.email, inquiryEmail))
+        .limit(1);
+      assert.ok(privacyInquiry);
+      privacyPolicyTestInquiryId = privacyInquiry.id;
+      const [inquiryPrivacyEvidence] = await db
+        .select({ policyVersion: consentEvidence.policyVersion })
+        .from(consentEvidence)
+        .where(and(
+          eq(consentEvidence.inquiryId, privacyInquiry.id),
+          eq(consentEvidence.purpose, "inquiry_privacy"),
+        ))
+        .limit(1);
+      assert.equal(inquiryPrivacyEvidence?.policyVersion, privacyPolicyTestVersion);
+
+      const stalePrivacyInquiry = await request("/api/inquiries", {
+        method: "POST",
+        body: {
+          category: "membership",
+          name: "Stale Privacy Version Inquiry",
+          email: `stale-privacy-${suffix}@example.test`,
+          subject: "Privacy policy version test",
+          message: "Old consent must be rejected",
+          privacyConsent: {
+            agreed: true,
+            policyVersion: originalPrivacyPolicy.version,
+            purpose: "inquiry_privacy",
+          },
+        },
+      });
+      assert.equal(stalePrivacyInquiry.status, 409);
 
       const initialToken = issueAuthToken(user, process.env.SESSION_SECRET!);
       const profileEmail = `profile-${suffix}@example.test`;
@@ -837,6 +1043,44 @@ test(
       assert.equal(await storage.getUser(user2.id), undefined);
     } finally {
       await new Promise<void>((resolve) => server.close(() => resolve()));
+      if (privacyPolicyTestInquiryId) {
+        await db.delete(consentEvidence)
+          .where(eq(consentEvidence.inquiryId, privacyPolicyTestInquiryId));
+        await db.delete(inquiries).where(eq(inquiries.id, privacyPolicyTestInquiryId));
+      }
+      if (privacyPolicyTestUserId) {
+        await db.delete(consentEvidence)
+          .where(eq(consentEvidence.userId, privacyPolicyTestUserId));
+        await db.delete(users).where(eq(users.id, privacyPolicyTestUserId));
+      }
+      if (privacyPolicyTestVersion) {
+        await db.delete(privacyPolicyVersions)
+          .where(eq(privacyPolicyVersions.version, privacyPolicyTestVersion));
+      }
+      if (privacyPolicyTranslationId && originalPrivacyPolicy) {
+        await db.update(postTranslations)
+          .set({
+            title: originalPrivacyPolicy.title,
+            content: originalPrivacyPolicy.content,
+            updatedAt: new Date(),
+          })
+          .where(eq(postTranslations.id, privacyPolicyTranslationId));
+      }
+      if (privacyPolicyPostId) {
+        const newHistoryIds = (await db
+          .select({ id: postTranslationHistory.id })
+          .from(postTranslationHistory)
+          .where(and(
+            eq(postTranslationHistory.postId, privacyPolicyPostId),
+            eq(postTranslationHistory.changedBy, admin.id),
+          )))
+          .map(({ id }) => id)
+          .filter((id) => !originalPrivacyHistoryIds.includes(id));
+        if (newHistoryIds.length > 0) {
+          await db.delete(postTranslationHistory)
+            .where(inArray(postTranslationHistory.id, newHistoryIds));
+        }
+      }
       if (consentedRegistrationUserId) {
         await db.delete(consentEvidenceAccessLog)
           .where(eq(consentEvidenceAccessLog.subjectId, consentedRegistrationUserId));
@@ -2801,6 +3045,9 @@ test(
       });
       assert.equal(invalidIdResponse.status, 400);
 
+      const currentPrivacyPolicyResponse = await fetch(`${baseUrl}/api/policies/privacy`);
+      assert.equal(currentPrivacyPolicyResponse.status, 200);
+      const currentPrivacyPolicy = await currentPrivacyPolicyResponse.json() as { version: string };
       const requestBody = {
         category: "membership",
         name: "Inquiry User",
@@ -2809,7 +3056,7 @@ test(
         message: "Message",
         privacyConsent: {
           agreed: true,
-          policyVersion: "2026-09-04",
+          policyVersion: currentPrivacyPolicy.version,
           purpose: "inquiry_privacy",
         },
       };
@@ -2834,7 +3081,7 @@ test(
           email: "false-consent@example.test",
           privacyConsent: {
             agreed: false,
-            policyVersion: CURRENT_PRIVACY_POLICY_VERSION,
+            policyVersion: currentPrivacyPolicy.version,
             purpose: "inquiry_privacy",
           },
         }),
@@ -2849,12 +3096,12 @@ test(
           email: "old-consent@example.test",
           privacyConsent: {
             agreed: true,
-            policyVersion: "2024-01-01",
+            policyVersion: `stale-${randomUUID()}`,
             purpose: "inquiry_privacy",
           },
         }),
       });
-      assert.equal(oldConsentResponse.status, 400);
+      assert.equal(oldConsentResponse.status, 409);
 
       const responses = [];
       for (let index = 0; index < 6; index += 1) {
