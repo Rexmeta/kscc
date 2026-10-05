@@ -4,6 +4,7 @@ import {
   parsePrivacyPolicyMetadata,
   updatePrivacyPolicyMetadata,
 } from "./privacyPolicy";
+import { localizePolicyEffectiveDate, selectPolicyContent } from "./policyContent";
 
 const policyText = [
   "KSCC.KR 개인정보 처리방침",
@@ -42,4 +43,36 @@ test("privacy policy metadata parser rejects missing and ambiguous header values
     parsePrivacyPolicyMetadata(`${policyText}\n버전: v1.1`),
     null,
   );
+});
+
+test("policy language selection uses the matching translation and falls back to Korean", () => {
+  const policy = {
+    content: "한국어 원문",
+    contentEn: "English reference",
+    contentZh: null,
+  };
+
+  assert.deepEqual(selectPolicyContent("ko", policy), {
+    content: "한국어 원문",
+    isReferenceTranslation: false,
+    isKoreanFallback: false,
+  });
+  assert.deepEqual(selectPolicyContent("en", policy), {
+    content: "English reference",
+    isReferenceTranslation: true,
+    isKoreanFallback: false,
+  });
+  assert.deepEqual(selectPolicyContent("zh", policy), {
+    content: "한국어 원문",
+    isReferenceTranslation: false,
+    isKoreanFallback: true,
+  });
+});
+
+test("policy placeholder dates follow the selected interface language without changing Korean", () => {
+  const sourceDate = "[2026년 ○월 ○일]";
+  assert.equal(localizePolicyEffectiveDate("ko", sourceDate), sourceDate);
+  assert.equal(localizePolicyEffectiveDate("en", sourceDate), "[2026-○-○]");
+  assert.equal(localizePolicyEffectiveDate("zh", sourceDate), "[2026-○-○]");
+  assert.equal(localizePolicyEffectiveDate("en", "2026-10-05"), "2026-10-05");
 });

@@ -14,6 +14,9 @@ import { z } from 'zod';
 import { useAuth } from '@/hooks/useAuth';
 import { useToast } from '@/hooks/use-toast';
 import { t } from '@/lib/i18n';
+import type { Language } from '@/lib/i18n';
+import { useLanguage } from '@/contexts/LanguageContext';
+import { localizePolicyEffectiveDate, selectPolicyContent } from '@shared/policyContent';
 import { submitRegistration } from '@/lib/registerFlow';
 import { apiRequest } from '@/lib/queryClient';
 import { PrivacyPolicyContent } from '@/pages/Privacy';
@@ -56,6 +59,8 @@ type MemberCodeOfConduct = {
   version: number;
   title: string;
   content: string;
+  contentEn?: string | null;
+  contentZh?: string | null;
   publishedAt: string;
 };
 type PublishedPrivacyPolicy = {
@@ -63,10 +68,64 @@ type PublishedPrivacyPolicy = {
   effectiveDate: string;
   title: string;
   content: string;
+  contentEn?: string | null;
+  contentZh?: string | null;
   publishedAt: string;
 };
 
+const legalDialogCopy: Record<Language, {
+  termsTitle: string;
+  privacyTitle: string;
+  description: string;
+  close: string;
+  conductTitle: string;
+  conductDescription: (version?: number) => string;
+  conductRegionLabel: string;
+  conductReferenceNotice: string;
+  conductFallbackNotice: string;
+  readConfirmed: string;
+}> = {
+  ko: {
+    termsTitle: '이용약관',
+    privacyTitle: '개인정보 처리방침',
+    description: '가입에 필요한 정책 전문입니다. 내용을 확인한 뒤 닫기 버튼을 눌러주세요.',
+    close: '닫기',
+    conductTitle: '회원 행동강령 및 윤리규정',
+    conductDescription: (version) => `게시 버전 ${version ?? ''}. 전문을 끝까지 확인한 뒤 확인 버튼을 누르세요.`,
+    conductRegionLabel: '회원 행동강령 전문',
+    conductReferenceNotice: '',
+    conductFallbackNotice: '',
+    readConfirmed: '전문을 확인했습니다',
+  },
+  en: {
+    termsTitle: 'Terms of Service',
+    privacyTitle: 'Privacy Policy',
+    description: 'Review the full policies required for registration, then close this window.',
+    close: 'Close',
+    conductTitle: 'Member Code of Conduct and Ethics',
+    conductDescription: (version) => `Published version ${version ?? ''}. Read to the end, then confirm.`,
+    conductRegionLabel: 'Full member Code of Conduct',
+    conductReferenceNotice: 'English text is a reference translation. The Korean original is authoritative.',
+    conductFallbackNotice: 'An English translation is not available for this version. The Korean original is shown.',
+    readConfirmed: 'I have read the full text',
+  },
+  zh: {
+    termsTitle: '服务条款',
+    privacyTitle: '隐私政策',
+    description: '请查看注册所需的政策全文，然后关闭此窗口。',
+    close: '关闭',
+    conductTitle: '会员行为守则与伦理规定',
+    conductDescription: (version) => `发布版本 ${version ?? ''}。请阅读至末尾后确认。`,
+    conductRegionLabel: '会员行为守则全文',
+    conductReferenceNotice: '中文内容仅供参考，韩文原文为准。',
+    conductFallbackNotice: '此版本暂无中文译文，现显示韩文原文。',
+    readConfirmed: '我已阅读全文',
+  },
+};
+
 export default function RegisterPage() {
+  const { language } = useLanguage();
+  const legalCopy = legalDialogCopy[language];
   const [userType, setUserType] = useState<'staff' | 'company'>('staff');
   const [showPassword, setShowPassword] = useState(false);
   const [showConfirmPassword, setShowConfirmPassword] = useState(false);
@@ -93,6 +152,9 @@ export default function RegisterPage() {
     },
     retry: false,
   });
+  const displayedConductPolicy = codeOfConductQuery.data
+    ? selectPolicyContent(language, codeOfConductQuery.data)
+    : null;
 
   const { register, handleSubmit, setError, setValue, watch, clearErrors, formState: { errors, isSubmitting } } = useForm<RegisterForm>({
     resolver: zodResolver(companySchema),
@@ -369,8 +431,8 @@ export default function RegisterPage() {
                           onClick={() => setOpenLegalPolicy('terms')}
                           data-testid="button-open-terms-policy"
                         >
-                          이용약관
-                        </button>에 동의합니다. (필수)
+                           {legalCopy.termsTitle}
+                         </button>{language === 'ko' ? '에 동의합니다. (필수)' : language === 'en' ? ': I agree. (Required)' : '：同意（必选）'}
                      </Label>
                    </div>
                    {errors.termsAccepted && (
@@ -392,8 +454,8 @@ export default function RegisterPage() {
                           onClick={() => setOpenLegalPolicy('privacy')}
                           data-testid="button-open-privacy-policy"
                         >
-                          개인정보 처리방침
-                        </button>에 동의합니다. (필수)
+                           {legalCopy.privacyTitle}
+                         </button>{language === 'ko' ? '에 동의합니다. (필수)' : language === 'en' ? ': I agree. (Required)' : '：同意（必选）'}
                      </Label>
                    </div>
                    {errors.privacyAccepted && (
@@ -401,20 +463,32 @@ export default function RegisterPage() {
                    )}
                     <p className="ml-6 text-xs text-muted-foreground">
                       {privacyPolicyQuery.data
-                        ? `정책 버전 ${privacyPolicyQuery.data.version} · 시행일 ${privacyPolicyQuery.data.effectiveDate}`
-                        : '개인정보처리방침을 확인하는 중...'}
+                       ? language === 'ko'
+                         ? `정책 버전 ${privacyPolicyQuery.data.version} · 시행일 ${privacyPolicyQuery.data.effectiveDate}`
+                         : language === 'en'
+                           ? `Policy version ${privacyPolicyQuery.data.version} · Effective date ${localizePolicyEffectiveDate(language, privacyPolicyQuery.data.effectiveDate)}`
+                           : `政策版本 ${privacyPolicyQuery.data.version} · 生效日期 ${localizePolicyEffectiveDate(language, privacyPolicyQuery.data.effectiveDate)}`
+                       : language === 'ko'
+                         ? '개인정보처리방침을 확인하는 중...'
+                         : language === 'en'
+                           ? 'Loading the privacy policy...'
+                           : '正在加载隐私政策...'}
                     </p>
                     {privacyPolicyQuery.isError && (
                       <div role="alert" className="ml-6 flex items-center justify-between gap-2 text-sm text-destructive">
-                        <span>개인정보처리방침을 불러오지 못해 가입할 수 없습니다.</span>
+                          <span>{language === 'ko'
+                            ? '개인정보처리방침을 불러오지 못해 가입할 수 없습니다.'
+                            : language === 'en'
+                              ? 'Registration is unavailable because the privacy policy could not be loaded.'
+                              : '无法加载隐私政策，因此不能注册。'}</span>
                         <Button type="button" size="sm" variant="outline" onClick={() => privacyPolicyQuery.refetch()}>
-                          다시 시도
+                          {language === 'ko' ? '다시 시도' : language === 'en' ? 'Retry' : '重试'}
                         </Button>
                       </div>
                     )}
                     <div className="space-y-2 border-t border-border pt-3">
                       <div className="flex flex-wrap items-center justify-between gap-2">
-                        <p className="text-sm font-medium">KSCC 회원 행동강령 및 윤리규정 (필수)</p>
+                        <p className="text-sm font-medium">{legalCopy.conductTitle} ({language === 'ko' ? '필수' : language === 'en' ? 'Required' : '必选'})</p>
                         <Button
                           type="button"
                           variant="outline"
@@ -424,17 +498,29 @@ export default function RegisterPage() {
                           data-testid="button-read-code-of-conduct"
                         >
                           {codeOfConductQuery.isLoading
-                            ? '전문 불러오는 중...'
+                            ? language === 'ko' ? '전문 불러오는 중...' : language === 'en' ? 'Loading policy...' : '正在加载政策全文...'
                             : codeOfConductQuery.data
-                              ? `전문 확인 · 버전 ${codeOfConductQuery.data.version}`
-                              : '전문을 불러올 수 없습니다'}
+                              ? language === 'ko'
+                                ? `전문 확인 · 버전 ${codeOfConductQuery.data.version}`
+                                : language === 'en'
+                                  ? `Read full text · Version ${codeOfConductQuery.data.version}`
+                                  : `查看全文 · 版本 ${codeOfConductQuery.data.version}`
+                              : language === 'ko'
+                                ? '전문을 불러올 수 없습니다'
+                                : language === 'en'
+                                  ? 'Policy could not be loaded'
+                                  : '无法加载政策全文'}
                         </Button>
                       </div>
                       {codeOfConductQuery.isError && (
                         <div role="alert" className="flex items-center justify-between gap-2 text-sm text-destructive">
-                          <span>행동강령을 불러오지 못해 가입할 수 없습니다.</span>
+                          <span>{language === 'ko'
+                            ? '행동강령을 불러오지 못해 가입할 수 없습니다.'
+                            : language === 'en'
+                              ? 'Registration is unavailable because the Code of Conduct could not be loaded.'
+                              : '无法加载行为守则，因此不能注册。'}</span>
                           <Button type="button" size="sm" variant="outline" onClick={() => codeOfConductQuery.refetch()}>
-                            다시 시도
+                          {language === 'ko' ? '다시 시도' : language === 'en' ? 'Retry' : '重试'}
                           </Button>
                         </div>
                       )}
@@ -448,7 +534,11 @@ export default function RegisterPage() {
                           data-testid="checkbox-code-of-conduct"
                         />
                         <Label htmlFor="codeOfConductAccepted" className="text-sm font-normal leading-relaxed">
-                          행동강령 전문을 확인하고 준수하는 데 동의합니다. (필수)
+                          {language === 'ko'
+                            ? '행동강령 전문을 확인하고 준수하는 데 동의합니다. (필수)'
+                            : language === 'en'
+                              ? 'I have read and agree to follow the Code of Conduct. (Required)'
+                              : '我已阅读并同意遵守行为守则。（必选）'}
                         </Label>
                       </div>
                       {errors.codeOfConductAccepted && (
@@ -464,7 +554,11 @@ export default function RegisterPage() {
                           data-testid="checkbox-code-of-conduct-procedure"
                         />
                         <Label htmlFor="codeOfConductProcedureAccepted" className="text-sm font-normal leading-relaxed">
-                          행동강령 위반 시 신고·조사·소명·심의·결정 및 이의신청 절차에 동의합니다. (필수)
+                          {language === 'ko'
+                            ? '행동강령 위반 시 신고·조사·소명·심의·결정 및 이의신청 절차에 동의합니다. (필수)'
+                            : language === 'en'
+                              ? 'I agree to the reporting, investigation, response, review, decision, and appeal procedure for Code of Conduct violations. (Required)'
+                              : '我同意行为守则违规事项的举报、调查、陈述、审议、决定及申诉程序。（必选）'}
                         </Label>
                       </div>
                       {errors.codeOfConductProcedureAccepted && (
@@ -475,7 +569,11 @@ export default function RegisterPage() {
                       )}
                     </div>
                    <p className="text-xs text-muted-foreground">
-                      이용약관 버전 {CURRENT_TERMS_VERSION} / 시행일 {POLICY_EFFECTIVE_DATE}
+                         {language === 'ko'
+                           ? `이용약관 버전 ${CURRENT_TERMS_VERSION} / 시행일 ${POLICY_EFFECTIVE_DATE}`
+                           : language === 'en'
+                             ? `Terms version ${CURRENT_TERMS_VERSION} / Effective date ${POLICY_EFFECTIVE_DATE}`
+                             : `服务条款版本 ${CURRENT_TERMS_VERSION} / 生效日期 ${POLICY_EFFECTIVE_DATE}`}
                    </p>
                  </div>
                 
@@ -498,10 +596,10 @@ export default function RegisterPage() {
                   <DialogContent className="max-h-[90vh] max-w-3xl">
                     <DialogHeader>
                       <DialogTitle>
-                        {openLegalPolicy === 'terms' ? '이용약관' : '개인정보 처리방침'}
+                         {openLegalPolicy === 'terms' ? legalCopy.termsTitle : legalCopy.privacyTitle}
                       </DialogTitle>
                       <DialogDescription>
-                        가입에 필요한 정책 전문입니다. 내용을 확인한 뒤 닫기 버튼을 눌러주세요.
+                         {legalCopy.description}
                       </DialogDescription>
                     </DialogHeader>
                     <div
@@ -521,7 +619,7 @@ export default function RegisterPage() {
                         onClick={() => setOpenLegalPolicy(null)}
                         data-testid="button-close-legal-policy"
                       >
-                        닫기
+                         {legalCopy.close}
                       </Button>
                     </DialogFooter>
                   </DialogContent>
@@ -530,15 +628,15 @@ export default function RegisterPage() {
                 <Dialog open={isCodeOfConductOpen} onOpenChange={setIsCodeOfConductOpen}>
                   <DialogContent className="max-h-[90vh] max-w-3xl">
                     <DialogHeader>
-                      <DialogTitle>{codeOfConductQuery.data?.title || '회원 행동강령 및 윤리규정'}</DialogTitle>
+                      <DialogTitle>{legalCopy.conductTitle}</DialogTitle>
                       <DialogDescription>
-                        게시 버전 {codeOfConductQuery.data?.version}. 전문을 끝까지 확인한 뒤 확인 버튼을 누르세요.
+                        {legalCopy.conductDescription(codeOfConductQuery.data?.version)}
                       </DialogDescription>
                     </DialogHeader>
                     <div
                       ref={codeOfConductContentRef}
                       role="region"
-                      aria-label="회원 행동강령 전문"
+                      aria-label={legalCopy.conductRegionLabel}
                       tabIndex={0}
                       onScroll={(event) => {
                         const element = event.currentTarget;
@@ -549,11 +647,21 @@ export default function RegisterPage() {
                       className="max-h-[60vh] overflow-y-auto rounded-md border bg-muted/20 p-4 text-sm leading-7 whitespace-pre-wrap"
                       data-testid="content-code-of-conduct"
                     >
-                      {codeOfConductQuery.data?.content}
+                      {displayedConductPolicy?.isReferenceTranslation && (
+                        <p className="mb-3 text-xs text-muted-foreground" role="note">
+                          {legalCopy.conductReferenceNotice}
+                        </p>
+                      )}
+                      {displayedConductPolicy?.isKoreanFallback && (
+                        <p className="mb-3 text-xs text-muted-foreground" role="note">
+                          {legalCopy.conductFallbackNotice}
+                        </p>
+                      )}
+                      {displayedConductPolicy?.content}
                     </div>
                     <DialogFooter>
                       <Button type="button" variant="outline" onClick={() => setIsCodeOfConductOpen(false)}>
-                        닫기
+                        {legalCopy.close}
                       </Button>
                       <Button
                         type="button"
@@ -564,7 +672,7 @@ export default function RegisterPage() {
                         }}
                         data-testid="button-confirm-code-of-conduct-read"
                       >
-                        전문을 확인했습니다
+                          {legalCopy.readConfirmed}
                       </Button>
                     </DialogFooter>
                   </DialogContent>

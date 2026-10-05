@@ -12,6 +12,10 @@ import {
   MEMBER_CODE_OF_CONDUCT_SLUG,
   MEMBER_CODE_OF_CONDUCT_TITLE,
 } from "@shared/memberCodeOfConduct";
+import {
+  INITIAL_MEMBER_CODE_OF_CONDUCT_CONTENT_EN,
+  INITIAL_MEMBER_CODE_OF_CONDUCT_CONTENT_ZH,
+} from "@shared/memberCodeOfConductTranslations";
 import { db } from "./db";
 
 export class StaleMemberCodeOfConductConsentError extends Error {
@@ -98,6 +102,8 @@ export async function ensureMemberCodeOfConductPage() {
         version: 1,
         title: MEMBER_CODE_OF_CONDUCT_TITLE,
         content: INITIAL_MEMBER_CODE_OF_CONDUCT_CONTENT,
+        contentEn: INITIAL_MEMBER_CODE_OF_CONDUCT_CONTENT_EN,
+        contentZh: INITIAL_MEMBER_CODE_OF_CONDUCT_CONTENT_ZH,
         publishedAt: post.publishedAt ?? new Date(),
       });
     } else if (
@@ -105,6 +111,24 @@ export async function ensureMemberCodeOfConductPage() {
       latestVersion.content !== translation.content
     ) {
       throw new Error("The member code of conduct page does not match its latest published version.");
+    }
+
+    if (
+      latestVersion?.version === 1 &&
+      latestVersion.content === INITIAL_MEMBER_CODE_OF_CONDUCT_CONTENT &&
+      (!latestVersion.contentEn?.trim() || !latestVersion.contentZh?.trim())
+    ) {
+      await tx
+        .update(memberCodeOfConductVersions)
+        .set({
+          contentEn: latestVersion.contentEn?.trim()
+            ? latestVersion.contentEn
+            : INITIAL_MEMBER_CODE_OF_CONDUCT_CONTENT_EN,
+          contentZh: latestVersion.contentZh?.trim()
+            ? latestVersion.contentZh
+            : INITIAL_MEMBER_CODE_OF_CONDUCT_CONTENT_ZH,
+        })
+        .where(eq(memberCodeOfConductVersions.id, latestVersion.id));
     }
 
     return post;
@@ -143,6 +167,8 @@ export async function getCurrentMemberCodeOfConduct() {
     version: latestVersion.version,
     title: latestVersion.title,
     content: latestVersion.content,
+    contentEn: latestVersion.contentEn,
+    contentZh: latestVersion.contentZh,
     publishedAt: latestVersion.publishedAt,
   };
 }
@@ -153,6 +179,8 @@ export async function getMemberCodeOfConductVersion(version: number) {
       version: memberCodeOfConductVersions.version,
       title: memberCodeOfConductVersions.title,
       content: memberCodeOfConductVersions.content,
+      contentEn: memberCodeOfConductVersions.contentEn,
+      contentZh: memberCodeOfConductVersions.contentZh,
       publishedAt: memberCodeOfConductVersions.publishedAt,
       publishedBy: memberCodeOfConductVersions.publishedBy,
       publishedByName: users.name,
@@ -177,7 +205,12 @@ export async function listMemberCodeOfConductVersions() {
     .orderBy(desc(memberCodeOfConductVersions.version));
 }
 
-export async function publishMemberCodeOfConduct(content: string, publishedBy: string) {
+export async function publishMemberCodeOfConduct(
+  content: string,
+  publishedBy: string,
+  contentEn?: string | null,
+  contentZh?: string | null,
+) {
   return db.transaction(async (tx) => {
     await tx.execute(sql`SELECT pg_advisory_xact_lock(hashtext(${MEMBER_CODE_OF_CONDUCT_POLICY_LOCK}))`);
 
@@ -208,13 +241,27 @@ export async function publishMemberCodeOfConduct(content: string, publishedBy: s
       .orderBy(desc(memberCodeOfConductVersions.version))
       .limit(1);
     if (!current) throw new Error("The initial member code of conduct version is missing.");
-    if (
+    const isSameKoreanDocument =
       post.status === "published" &&
       current.title === MEMBER_CODE_OF_CONDUCT_TITLE &&
       current.content === content &&
-      translation.content === content
-    ) {
-      return current;
+      translation.content === content;
+    if (isSameKoreanDocument) {
+      const nextContentEn = contentEn === undefined
+        ? current.contentEn
+        : contentEn?.trim() ? contentEn : null;
+      const nextContentZh = contentZh === undefined
+        ? current.contentZh
+        : contentZh?.trim() ? contentZh : null;
+      if (current.contentEn === nextContentEn && current.contentZh === nextContentZh) {
+        return current;
+      }
+      const [updated] = await tx
+        .update(memberCodeOfConductVersions)
+        .set({ contentEn: nextContentEn, contentZh: nextContentZh })
+        .where(eq(memberCodeOfConductVersions.id, current.id))
+        .returning();
+      return updated;
     }
 
     const now = new Date();
@@ -257,6 +304,8 @@ export async function publishMemberCodeOfConduct(content: string, publishedBy: s
         version: current.version + 1,
         title: MEMBER_CODE_OF_CONDUCT_TITLE,
         content,
+        contentEn: contentEn?.trim() ? contentEn : null,
+        contentZh: contentZh?.trim() ? contentZh : null,
         publishedBy,
         publishedAt: now,
       })

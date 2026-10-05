@@ -3,8 +3,8 @@ name: Member conduct policy text
 description: Scope guardrails for future changes to the KSCC member conduct policy.
 ---
 
-Preserve the user-provided Korean conduct policy verbatim on its initial publication. Do not provide legal review or rewrite, and do not create English or Chinese legal translations that the user has not supplied.
+Preserve the user-provided Korean conduct policy verbatim on its initial publication. English and Chinese may be shown as reference translations when explicitly requested; do not imply legal review or approved translations. Follow the policy-localization guidance.
 
-**Why:** The user explicitly scoped this work to implementation and excluded legal review, rewriting, and unprovided translations.
+**Why:** The Korean original remains authoritative; the user explicitly requested reference translations for the signup flow.
 
-**How to apply:** When maintaining the conduct-policy page or signup flow, keep the original wording intact unless the user provides revised wording or requests a change.
+**How to apply:** When maintaining the conduct-policy page or signup flow, preserve the Korean wording unless the user provides a revision, and bind any translations to that exact published version.

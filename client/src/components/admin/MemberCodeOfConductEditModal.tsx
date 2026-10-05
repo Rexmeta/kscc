@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { History, Loader2, Save } from 'lucide-react';
-import { apiRequest } from '@/lib/queryClient';
+import { apiRequest, fetchJson } from '@/lib/queryClient';
 import { useToast } from '@/hooks/use-toast';
 import { Button } from '@/components/ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/components/ui/dialog';
@@ -18,10 +18,13 @@ type PolicyVersionSummary = {
 
 type PolicyVersionDetail = PolicyVersionSummary & {
   content: string;
+  contentEn: string | null;
+  contentZh: string | null;
 };
 
 const versionsPath = '/api/admin/policies/member-code-of-conduct/versions';
 const versionPath = (version: number) => `${versionsPath}/${version}`;
+const currentPolicyPath = '/api/policies/member-code-of-conduct';
 
 export function MemberCodeOfConductEditModal({
   isOpen,
@@ -35,12 +38,23 @@ export function MemberCodeOfConductEditModal({
   const queryClient = useQueryClient();
   const { toast } = useToast();
   const [content, setContent] = useState('');
+  const [contentEn, setContentEn] = useState('');
+  const [contentZh, setContentZh] = useState('');
   const [selectedVersion, setSelectedVersion] = useState<number | null>(null);
   const translation = page.translations.find((item) => item.locale === 'ko');
 
+  const currentPolicyQuery = useQuery<PolicyVersionDetail>({
+    queryKey: [currentPolicyPath],
+    queryFn: ({ signal }) => fetchJson(currentPolicyPath, { signal }),
+    enabled: isOpen,
+    retry: false,
+  });
+
   useEffect(() => {
-    setContent(translation?.content || '');
-  }, [page, translation?.content, isOpen]);
+    setContent(currentPolicyQuery.data?.content || translation?.content || '');
+    setContentEn(currentPolicyQuery.data?.contentEn || '');
+    setContentZh(currentPolicyQuery.data?.contentZh || '');
+  }, [currentPolicyQuery.data, page, translation?.content, isOpen]);
 
   const versionsQuery = useQuery<{ versions: PolicyVersionSummary[] }>({
     queryKey: [versionsPath],
@@ -65,13 +79,14 @@ export function MemberCodeOfConductEditModal({
       const response = await apiRequest(
         'POST',
         '/api/admin/policies/member-code-of-conduct/publish',
-        { content },
+        { content, contentEn, contentZh },
       );
       return response.json() as Promise<{ version: number; publishedAt: string }>;
     },
     onSuccess: (published) => {
       queryClient.invalidateQueries({ queryKey: ['/api/posts'] });
       queryClient.invalidateQueries({ queryKey: [versionsPath] });
+      queryClient.invalidateQueries({ queryKey: [currentPolicyPath] });
       toast({
         title: '행동강령 게시 완료',
         description: `게시 버전 ${published.version}이 적용되었습니다.`,
@@ -96,21 +111,68 @@ export function MemberCodeOfConductEditModal({
         <DialogHeader>
           <DialogTitle>{page.translations.find((item) => item.locale === 'ko')?.title || 'KSCC 회원 행동강령 및 윤리규정'}</DialogTitle>
           <DialogDescription>
-            한국어 원문을 수정하고 게시하면 새 버전으로 저장됩니다. 이전 게시본은 회원 동의 증적에서 다시 확인할 수 있습니다.
+            한국어 원문이 기준 문서입니다. 영어·중국어는 참고 번역이며, 새 한국어 버전을 게시하면 번역을 다시 입력해야 합니다. 한국어 문안이 바뀌지 않은 번역 수정은 현재 버전에 반영됩니다.
           </DialogDescription>
         </DialogHeader>
+
+        {currentPolicyQuery.isError && (
+          <div role="alert" className="flex flex-wrap items-center justify-between gap-2 rounded-md border border-destructive/40 p-3 text-sm text-destructive">
+            <span>현재 게시본을 불러오지 못했습니다. 최신 문안을 확인하기 전에는 게시할 수 없습니다.</span>
+            <Button type="button" size="sm" variant="outline" onClick={() => currentPolicyQuery.refetch()}>
+              다시 시도
+            </Button>
+          </div>
+        )}
 
         <div className="space-y-2">
           <Label htmlFor="member-code-of-conduct-content">한국어 전문</Label>
           <Textarea
             id="member-code-of-conduct-content"
             value={content}
-            onChange={(event) => setContent(event.target.value)}
+            onChange={(event) => {
+              const nextContent = event.target.value;
+              setContent(nextContent);
+              if (nextContent !== currentPolicyQuery.data?.content) {
+                setContentEn('');
+                setContentZh('');
+              }
+            }}
             rows={24}
             className="min-h-[50vh] whitespace-pre-wrap"
             data-testid="textarea-member-code-of-conduct"
           />
         </div>
+
+        <details className="rounded-md border p-3" open>
+          <summary className="cursor-pointer font-medium">영어·중국어 참고 번역</summary>
+          <p className="mt-2 text-sm text-muted-foreground">
+            한국어 원문이 기준입니다. 번역이 비어 있으면 가입 화면에서 한국어 원문을 표시합니다.
+          </p>
+          <div className="mt-4 space-y-4">
+            <div className="space-y-2">
+              <Label htmlFor="member-code-of-conduct-en">English reference translation</Label>
+              <Textarea
+                id="member-code-of-conduct-en"
+                value={contentEn}
+                onChange={(event) => setContentEn(event.target.value)}
+                rows={14}
+                className="min-h-64 whitespace-pre-wrap"
+                data-testid="textarea-member-code-of-conduct-en"
+              />
+            </div>
+            <div className="space-y-2">
+              <Label htmlFor="member-code-of-conduct-zh">中文参考译文</Label>
+              <Textarea
+                id="member-code-of-conduct-zh"
+                value={contentZh}
+                onChange={(event) => setContentZh(event.target.value)}
+                rows={14}
+                className="min-h-64 whitespace-pre-wrap"
+                data-testid="textarea-member-code-of-conduct-zh"
+              />
+            </div>
+          </div>
+        </details>
 
         <details className="rounded-md border p-3">
           <summary className="flex cursor-pointer list-none items-center gap-2 font-medium">
@@ -150,7 +212,7 @@ export function MemberCodeOfConductEditModal({
           <Button
             type="button"
             onClick={() => publishMutation.mutate()}
-            disabled={publishMutation.isPending || !content.trim()}
+            disabled={publishMutation.isPending || currentPolicyQuery.isLoading || currentPolicyQuery.isError || !content.trim()}
             data-testid="button-publish-member-code-of-conduct"
           >
             {publishMutation.isPending

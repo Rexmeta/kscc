@@ -18,6 +18,10 @@ import {
   PRIVACY_POLICY_TITLE,
   parsePrivacyPolicyMetadata,
 } from "@shared/privacyPolicy";
+import {
+  INITIAL_PRIVACY_POLICY_CONTENT_EN,
+  INITIAL_PRIVACY_POLICY_CONTENT_ZH,
+} from "@shared/privacyPolicyTranslations";
 import { db } from "./db";
 
 const initialPrivacyPolicyContent = readFileSync(
@@ -46,6 +50,12 @@ export interface PrivacyPolicyPublicationInput {
   version: string;
   effectiveDate: string;
   content: string;
+  contentEn?: string | null;
+  contentZh?: string | null;
+}
+
+function normalizePolicyTranslation(value: string | null | undefined) {
+  return value?.trim() ? value : null;
 }
 
 export async function ensurePrivacyPolicyPage() {
@@ -134,17 +144,37 @@ export async function ensurePrivacyPolicyPage() {
         throw new Error("The initial privacy policy does not match the supplied source document.");
       }
       await tx.insert(privacyPolicyVersions).values({
-        sequence: 1,
+        sequence: 2,
         version: INITIAL_PRIVACY_POLICY_VERSION,
         effectiveDate: INITIAL_PRIVACY_POLICY_EFFECTIVE_DATE,
         title: PRIVACY_POLICY_TITLE,
         content: initialPrivacyPolicyContent,
+        contentEn: INITIAL_PRIVACY_POLICY_CONTENT_EN,
+        contentZh: INITIAL_PRIVACY_POLICY_CONTENT_ZH,
       });
     } else if (
       latestVersion.content !== translation.content ||
       latestVersion.title !== translation.title
     ) {
       throw new Error("The privacy policy page does not match its latest published version.");
+    }
+
+    if (
+      latestVersion?.version === INITIAL_PRIVACY_POLICY_VERSION &&
+      latestVersion.content === initialPrivacyPolicyContent &&
+      (!latestVersion.contentEn?.trim() || !latestVersion.contentZh?.trim())
+    ) {
+      await tx
+        .update(privacyPolicyVersions)
+        .set({
+          contentEn: latestVersion.contentEn?.trim()
+            ? latestVersion.contentEn
+            : INITIAL_PRIVACY_POLICY_CONTENT_EN,
+          contentZh: latestVersion.contentZh?.trim()
+            ? latestVersion.contentZh
+            : INITIAL_PRIVACY_POLICY_CONTENT_ZH,
+        })
+        .where(eq(privacyPolicyVersions.id, latestVersion.id));
     }
 
     const [legacyVersion] = await tx
@@ -160,8 +190,22 @@ export async function ensurePrivacyPolicyPage() {
         throw new Error("The archived privacy policy does not match its original fixed content.");
       }
     } else {
+      const [sequenceOneVersion] = await tx
+        .select()
+        .from(privacyPolicyVersions)
+        .where(eq(privacyPolicyVersions.sequence, 1))
+        .limit(1);
+      if (sequenceOneVersion) {
+        if (latestVersion?.id !== sequenceOneVersion.id || latestVersion.sequence !== 1) {
+          throw new Error("Cannot reserve the first privacy policy sequence for the archived version.");
+        }
+        await tx
+          .update(privacyPolicyVersions)
+          .set({ sequence: 2 })
+          .where(eq(privacyPolicyVersions.id, sequenceOneVersion.id));
+      }
       await tx.insert(privacyPolicyVersions).values({
-        sequence: 0,
+        sequence: 1,
         version: LEGACY_PRIVACY_POLICY_VERSION,
         effectiveDate: LEGACY_PRIVACY_POLICY_EFFECTIVE_DATE,
         title: PRIVACY_POLICY_TITLE,
@@ -207,6 +251,8 @@ export async function getPrivacyPolicyVersion(version: string) {
       effectiveDate: privacyPolicyVersions.effectiveDate,
       title: privacyPolicyVersions.title,
       content: privacyPolicyVersions.content,
+      contentEn: privacyPolicyVersions.contentEn,
+      contentZh: privacyPolicyVersions.contentZh,
       publishedAt: privacyPolicyVersions.publishedAt,
       publishedByName: users.name,
     })
@@ -250,6 +296,23 @@ export async function publishPrivacyPolicy(
       .from(privacyPolicyVersions)
       .orderBy(desc(privacyPolicyVersions.sequence))
       .limit(1);
+    const contentEn = normalizePolicyTranslation(input.contentEn);
+    const contentZh = normalizePolicyTranslation(input.contentZh);
+    if (
+      latestVersion?.version === input.version &&
+      latestVersion.effectiveDate === input.effectiveDate &&
+      latestVersion.content === input.content
+    ) {
+      const [updated] = await tx
+        .update(privacyPolicyVersions)
+        .set({
+          contentEn: input.contentEn === undefined ? latestVersion.contentEn : contentEn,
+          contentZh: input.contentZh === undefined ? latestVersion.contentZh : contentZh,
+        })
+        .where(eq(privacyPolicyVersions.id, latestVersion.id))
+        .returning();
+      return updated;
+    }
     const sequence = (latestVersion?.sequence ?? 0) + 1;
     const [published] = await tx
       .insert(privacyPolicyVersions)
@@ -259,6 +322,8 @@ export async function publishPrivacyPolicy(
         effectiveDate: input.effectiveDate,
         title: PRIVACY_POLICY_TITLE,
         content: input.content,
+        contentEn,
+        contentZh,
         publishedBy,
       })
       .returning();

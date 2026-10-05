@@ -16,6 +16,8 @@ type PublishedPolicy = {
   effectiveDate: string;
   title: string;
   content: string;
+  contentEn: string | null;
+  contentZh: string | null;
   publishedAt: string;
 };
 
@@ -30,6 +32,8 @@ type PolicyVersionSummary = {
 
 type PolicyVersionDetail = PolicyVersionSummary & {
   content: string;
+  contentEn: string | null;
+  contentZh: string | null;
 };
 
 const currentPolicyPath = '/api/policies/privacy';
@@ -50,6 +54,8 @@ export function PrivacyPolicyEditModal({
   const [version, setVersion] = useState('');
   const [effectiveDate, setEffectiveDate] = useState('');
   const [content, setContent] = useState('');
+  const [contentEn, setContentEn] = useState('');
+  const [contentZh, setContentZh] = useState('');
   const [isPreviewOpen, setIsPreviewOpen] = useState(false);
   const [selectedVersion, setSelectedVersion] = useState<string | null>(null);
   const pageContent = page.translations.find((item) => item.locale === 'ko')?.content || '';
@@ -87,10 +93,14 @@ export function PrivacyPolicyEditModal({
       setVersion(current.version);
       setEffectiveDate(current.effectiveDate);
       setContent(current.content);
+      setContentEn(current.contentEn || '');
+      setContentZh(current.contentZh || '');
       return;
     }
     const metadata = parsePrivacyPolicyMetadata(pageContent);
     setContent(pageContent);
+    setContentEn('');
+    setContentZh('');
     setVersion(metadata?.version || '');
     setEffectiveDate(metadata?.effectiveDate || '');
   }, [isOpen, currentPolicyQuery.data, pageContent]);
@@ -105,6 +115,8 @@ export function PrivacyPolicyEditModal({
         version: version.trim(),
         effectiveDate: effectiveDate.trim(),
         content,
+        contentEn,
+        contentZh,
       });
       return response.json() as Promise<{ version: string; effectiveDate: string; publishedAt: string }>;
     },
@@ -132,6 +144,10 @@ export function PrivacyPolicyEditModal({
     setContent(nextContent);
     const metadata = parsePrivacyPolicyMetadata(nextContent);
     if (metadata) {
+      if (metadata.version !== currentPolicyQuery.data?.version) {
+        setContentEn('');
+        setContentZh('');
+      }
       setVersion(metadata.version);
       setEffectiveDate(metadata.effectiveDate);
     }
@@ -144,6 +160,10 @@ export function PrivacyPolicyEditModal({
     };
     if (field === 'version') setVersion(value);
     else setEffectiveDate(value);
+    if (field === 'version' && value.trim() !== currentPolicyQuery.data?.version) {
+      setContentEn('');
+      setContentZh('');
+    }
     setContent((current) => updatePrivacyPolicyMetadata(current, next));
   };
 
@@ -157,7 +177,7 @@ export function PrivacyPolicyEditModal({
           <DialogHeader>
             <DialogTitle>개인정보처리방침 편집</DialogTitle>
             <DialogDescription>
-              한국어 원문과 시행일·버전을 수정하고 공개 화면을 미리 본 뒤 게시합니다. 대괄호로 표시된 운영주체와 담당자 정보는 실제 정보를 확인하기 전까지 그대로 보존하세요.
+              한국어 원문이 기준 문서입니다. 영어·중국어 참고 번역을 함께 게시할 수 있으며, 번역이 비어 있으면 해당 언어 화면에는 한국어 원문이 표시됩니다. 대괄호 플레이스홀더는 실제 정보 확인 전까지 보존하세요.
             </DialogDescription>
           </DialogHeader>
 
@@ -192,6 +212,20 @@ export function PrivacyPolicyEditModal({
                 <pre className="max-h-[55vh] overflow-auto whitespace-pre-wrap break-words font-sans text-sm leading-7">
                   {content}
                 </pre>
+                <div className="mt-5 grid gap-4 border-t pt-4 md:grid-cols-2">
+                  <div>
+                    <h3 className="mb-2 text-sm font-semibold">English reference preview</h3>
+                    <pre className="max-h-64 overflow-auto whitespace-pre-wrap break-words font-sans text-xs leading-6">
+                      {contentEn.trim() || 'No translation; the Korean original will be shown.'}
+                    </pre>
+                  </div>
+                  <div>
+                    <h3 className="mb-2 text-sm font-semibold">中文参考译文预览</h3>
+                    <pre className="max-h-64 overflow-auto whitespace-pre-wrap break-words font-sans text-xs leading-6">
+                      {contentZh.trim() || '暂无译文；将显示韩文原文。'}
+                    </pre>
+                  </div>
+                </div>
               </div>
             </div>
           ) : (
@@ -235,6 +269,38 @@ export function PrivacyPolicyEditModal({
                   </p>
                 )}
               </div>
+              <details className="rounded-md border p-3" open>
+                <summary className="cursor-pointer font-medium">
+                  영어·중국어 참고 번역
+                </summary>
+                <p className="mt-2 text-sm text-muted-foreground">
+                  한국어 원문이 기준 문서이며 번역은 참고용입니다. 새 버전에서는 이전 번역을 자동으로 이어받지 않습니다.
+                </p>
+                <div className="mt-4 space-y-4">
+                  <div className="space-y-2">
+                    <Label htmlFor="privacy-policy-content-en">English reference translation</Label>
+                    <Textarea
+                      id="privacy-policy-content-en"
+                      value={contentEn}
+                      onChange={(event) => setContentEn(event.target.value)}
+                      rows={12}
+                      className="min-h-64 whitespace-pre-wrap font-mono text-sm"
+                      data-testid="textarea-privacy-policy-en"
+                    />
+                  </div>
+                  <div className="space-y-2">
+                    <Label htmlFor="privacy-policy-content-zh">中文参考译文</Label>
+                    <Textarea
+                      id="privacy-policy-content-zh"
+                      value={contentZh}
+                      onChange={(event) => setContentZh(event.target.value)}
+                      rows={12}
+                      className="min-h-64 whitespace-pre-wrap font-mono text-sm"
+                      data-testid="textarea-privacy-policy-zh"
+                    />
+                  </div>
+                </div>
+              </details>
               <details className="rounded-md border p-3">
                 <summary className="flex cursor-pointer list-none items-center gap-2 font-medium">
                   <History className="h-4 w-4" />

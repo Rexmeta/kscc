@@ -149,6 +149,8 @@ export const memberCodeOfConductVersions = pgTable("member_code_of_conduct_versi
   version: integer("version").notNull(),
   title: text("title").notNull(),
   content: text("content").notNull(),
+  contentEn: text("content_en"),
+  contentZh: text("content_zh"),
   publishedBy: uuid("published_by").references(() => users.id, { onDelete: "set null" }),
   publishedAt: timestamp("published_at", { withTimezone: true }).notNull().defaultNow(),
 }, (table) => ({
@@ -164,12 +166,14 @@ export const privacyPolicyVersions = pgTable("privacy_policy_versions", {
   effectiveDate: text("effective_date").notNull(),
   title: text("title").notNull(),
   content: text("content").notNull(),
+  contentEn: text("content_en"),
+  contentZh: text("content_zh"),
   publishedBy: uuid("published_by").references(() => users.id, { onDelete: "set null" }),
   publishedAt: timestamp("published_at", { withTimezone: true }).notNull().defaultNow(),
 }, (table) => ({
   sequenceUnique: uniqueIndex("privacy_policy_versions_sequence_unique").on(table.sequence),
   versionUnique: uniqueIndex("privacy_policy_versions_version_unique").on(table.version),
-  sequencePositive: check("privacy_policy_versions_sequence_positive_check", sql`${table.sequence} > 0`),
+  sequencePositive: check("privacy_policy_versions_sequence_positive_check", sql`${table.sequence} >= 0`),
   publishedAtIdx: index("privacy_policy_versions_published_at_idx").on(table.publishedAt.desc()),
 }));
 

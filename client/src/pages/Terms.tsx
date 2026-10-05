@@ -2,8 +2,158 @@ import { Link } from 'wouter';
 import { Button } from '@/components/ui/button';
 import { ArrowLeft } from 'lucide-react';
 import { CURRENT_TERMS_VERSION, POLICY_EFFECTIVE_DATE } from '@shared/policies';
+import { useLanguage } from '@/contexts/LanguageContext';
+import type { Language } from '@/lib/i18n';
+
+const localizedTerms: Record<Exclude<Language, 'ko'>, {
+  title: string;
+  subtitle: string;
+  back: string;
+  version: string;
+  effectiveDate: string;
+  notice: string;
+  contact: string;
+  sections: Array<{ heading: string; paragraph?: string; items?: string[] }>;
+}> = {
+  en: {
+    title: 'Terms of Service',
+    subtitle: 'Reference translation · Korean original controls',
+    back: 'Back to home',
+    version: 'Policy version',
+    effectiveDate: 'Effective date',
+    notice: 'English text is a reference translation. The Korean original is authoritative.',
+    contact: 'For questions, contact info@kscc.kr.',
+    sections: [
+      {
+        heading: 'Article 1 (Purpose)',
+        paragraph: 'These Terms set out the conditions and procedures for using the KSCC Portal (the “Service”), operated by the Korea Sichuan-Chongqing Chamber of Commerce (the “Association”), and the rights, obligations, and responsibilities of users and the Association.',
+      },
+      {
+        heading: 'Article 2 (Definitions)',
+        items: [
+          '“Service” means the website and related services provided by the Association.',
+          '“User” means a member or non-member who uses the Service under these Terms.',
+          '“Member” means a person who registers by providing personal information to the Service and may continuously receive Service information and use the Service.',
+        ],
+      },
+      {
+        heading: 'Article 3 (Effect and Changes to the Terms)',
+        paragraph: 'These Terms apply to everyone who wishes to use the Service. The Association may change the Terms when necessary and will announce revised Terms through notices within the Service.',
+      },
+      {
+        heading: 'Article 4 (Membership Registration)',
+        paragraph: 'A User applies for membership by entering member information in the form specified by the Association and indicating agreement to these Terms. The Association permits use of the Service after reviewing eligibility.',
+      },
+      {
+        heading: 'Article 5 (Member Obligations)',
+        items: [
+          'Members must comply with applicable laws and these Terms when using the Service.',
+          'Members may not provide or share their account ID or password with a third party.',
+          'Members must not enter false information or use another person’s information without authorization.',
+          'Members must not use information obtained through the Service for commercial purposes or disclose it to a third party without the Association’s consent.',
+        ],
+      },
+      {
+        heading: 'Article 6 (Service Provision and Changes)',
+        paragraph: 'The Association provides members with a directory, news and event information, a resource library, and inquiry services. The Association may change the Service and will announce the revised service details and availability date.',
+      },
+      {
+        heading: 'Article 7 (Limitation of Liability)',
+        paragraph: 'The Association is not responsible for failure to provide the Service caused by force majeure, including natural disasters, war, or interruption of services by a telecommunications carrier.',
+      },
+      {
+        heading: 'Article 8 (Dispute Resolution)',
+        paragraph: 'Disputes concerning these Terms are governed by the laws of the Republic of Korea. The Seoul Central District Court has jurisdiction over disputes.',
+      },
+    ],
+  },
+  zh: {
+    title: '服务条款',
+    subtitle: '参考译文 · 以韩文原文为准',
+    back: '返回首页',
+    version: '政策版本',
+    effectiveDate: '生效日期',
+    notice: '中文内容仅供参考，韩文原文为准。',
+    contact: '如有疑问，请联系 info@kscc.kr。',
+    sections: [
+      {
+        heading: '第1条（目的）',
+        paragraph: '本条款旨在规定由韩国四川-重庆总商会（以下简称“本协会”）运营的 KSCC 门户（以下简称“服务”）的使用条件和程序，以及用户与本协会的权利、义务和责任。',
+      },
+      {
+        heading: '第2条（定义）',
+        items: [
+          '“服务”是指本协会提供的网站及相关服务。',
+          '“用户”是指根据本条款使用服务的会员和非会员。',
+          '“会员”是指向服务提供个人信息并完成注册，可持续接收服务信息并继续使用服务的人。',
+        ],
+      },
+      {
+        heading: '第3条（条款的效力及变更）',
+        paragraph: '本条款适用于所有希望使用服务的用户。本协会可在必要时修改条款，并通过服务内公告通知修改后的条款。',
+      },
+      {
+        heading: '第4条（会员注册）',
+        paragraph: '用户按照本协会规定的表格填写会员信息，并表示同意本条款，即可申请注册。本协会审核注册资格后允许使用服务。',
+      },
+      {
+        heading: '第5条（会员义务）',
+        items: [
+          '会员使用服务时应遵守相关法律法规及本条款。',
+          '会员不得向第三方提供或分享自己的账号和密码。',
+          '会员不得填写虚假信息或盗用他人信息。',
+          '未经本协会同意，会员不得将通过服务获取的信息用于营利目的或泄露给第三方。',
+        ],
+      },
+      {
+        heading: '第6条（服务提供及变更）',
+        paragraph: '本协会向会员提供以下服务：会员目录、新闻和活动信息、资料库及咨询服务。本协会可以变更服务内容，并在公告中说明变更后的服务内容和提供日期。',
+      },
+      {
+        heading: '第7条（责任限制）',
+        paragraph: '因自然灾害、战争、电信运营商服务中断等不可抗力而无法提供服务时，本协会不承担提供服务方面的责任。',
+      },
+      {
+        heading: '第8条（争议解决）',
+        paragraph: '与本条款有关的争议适用大韩民国法律；发生争议时，由首尔中央地方法院管辖。',
+      },
+    ],
+  },
+};
 
 export function TermsPolicyContent() {
+  const { language } = useLanguage();
+
+  if (language !== 'ko') {
+    const copy = localizedTerms[language];
+    return (
+      <article className="max-w-none space-y-8 text-foreground" data-testid="terms-policy-document">
+        <div>
+          <p className="text-sm text-muted-foreground">
+            {copy.version}: {CURRENT_TERMS_VERSION} · {copy.effectiveDate}: {POLICY_EFFECTIVE_DATE}
+          </p>
+          <p className="mt-2 text-sm text-muted-foreground" role="note" data-testid="terms-policy-translation-notice">
+            {copy.notice}
+          </p>
+        </div>
+        {copy.sections.map((section) => (
+          <div key={section.heading}>
+            <h2 className="mb-4 text-2xl font-bold">{section.heading}</h2>
+            {section.paragraph && <p className="leading-relaxed text-muted-foreground">{section.paragraph}</p>}
+            {section.items && (
+              <ul className="list-disc space-y-2 pl-6 text-muted-foreground">
+                {section.items.map((item) => <li key={item}>{item}</li>)}
+              </ul>
+            )}
+          </div>
+        ))}
+        <div className="border-t border-border pt-8">
+          <p className="text-sm text-muted-foreground">{copy.contact}</p>
+        </div>
+      </article>
+    );
+  }
+
   return (
     <article className="prose prose-lg dark:prose-invert max-w-none space-y-8 text-foreground dark:text-foreground">
       <div>
@@ -83,13 +233,18 @@ export function TermsPolicyContent() {
 }
 
 export default function TermsPage() {
+  const { language } = useLanguage();
+  const pageCopy = language === 'ko'
+    ? { title: '이용약관', subtitle: 'Terms of Service', back: '홈으로 돌아가기' }
+    : localizedTerms[language];
+
   return (
     <div className="min-h-screen bg-background dark:bg-background">
        <section className="page-banner bg-muted dark:bg-muted">
         <div className="container">
           <div className="text-center">
-            <h1 className="mb-2 text-2xl font-bold text-foreground dark:text-foreground sm:mb-4 sm:text-4xl">이용약관</h1>
-            <p className="text-sm text-muted-foreground dark:text-muted-foreground sm:text-lg">Terms of Service</p>
+            <h1 className="mb-2 text-2xl font-bold text-foreground dark:text-foreground sm:mb-4 sm:text-4xl">{pageCopy.title}</h1>
+            <p className="text-sm text-muted-foreground dark:text-muted-foreground sm:text-lg">{pageCopy.subtitle}</p>
           </div>
         </div>
       </section>
@@ -100,7 +255,7 @@ export default function TermsPage() {
             <Link href="/">
               <Button variant="outline" size="sm">
                 <ArrowLeft className="h-4 w-4 mr-2" />
-                홈으로 돌아가기
+                {pageCopy.back}
               </Button>
             </Link>
           </div>

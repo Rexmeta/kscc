@@ -493,6 +493,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
         effectiveDate: policy.effectiveDate,
         title: policy.title,
         content: policy.content,
+        contentEn: policy.contentEn,
+        contentZh: policy.contentZh,
         publishedAt: policy.publishedAt.toISOString(),
       });
     } catch {
@@ -530,6 +532,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
           effectiveDate: policy.effectiveDate,
           title: policy.title,
           content: policy.content,
+          contentEn: policy.contentEn,
+          contentZh: policy.contentZh,
           publishedAt: policy.publishedAt.toISOString(),
           publishedByName: policy.publishedByName || "알 수 없음",
         });
@@ -548,6 +552,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
         version: z.string().trim().min(1).max(100),
         effectiveDate: z.string().trim().min(1).max(200),
         content: z.string().min(1).max(100_000).refine((value) => value.trim().length > 0),
+        contentEn: z.string().max(100_000).nullable().optional(),
+        contentZh: z.string().max(100_000).nullable().optional(),
       }).strict().safeParse(req.body);
       if (!body.success) {
         return res.status(400).json({ message: "문안, 시행일, 버전을 확인해주세요." });
@@ -575,10 +581,13 @@ export async function registerRoutes(app: Express): Promise<Server> {
     try {
       const policy = await getCurrentMemberCodeOfConduct();
       if (!policy) return res.status(404).json({ message: "게시된 회원 행동강령이 없습니다." });
+      res.set("Cache-Control", "no-store");
       return res.json({
         version: policy.version,
         title: policy.title,
         content: policy.content,
+        contentEn: policy.contentEn,
+        contentZh: policy.contentZh,
         publishedAt: policy.publishedAt.toISOString(),
       });
     } catch {
@@ -615,6 +624,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
           version: version.version,
           title: version.title,
           content: version.content,
+          contentEn: version.contentEn,
+          contentZh: version.contentZh,
           publishedAt: version.publishedAt.toISOString(),
           publishedByName: version.publishedByName || "알 수 없음",
         });
@@ -631,12 +642,19 @@ export async function registerRoutes(app: Express): Promise<Server> {
     async (req, res) => {
       const body = z.object({
         content: z.string().min(1).max(100_000).refine((value) => value.trim().length > 0),
+        contentEn: z.string().max(100_000).nullable().optional(),
+        contentZh: z.string().max(100_000).nullable().optional(),
       }).strict().safeParse(req.body);
       if (!body.success) {
         return res.status(400).json({ message: "행동강령 전문을 확인해주세요." });
       }
       try {
-        const published = await publishMemberCodeOfConduct(body.data.content, req.user!.id);
+        const published = await publishMemberCodeOfConduct(
+          body.data.content,
+          req.user!.id,
+          body.data.contentEn,
+          body.data.contentZh,
+        );
         return res.json({
           version: published.version,
           title: published.title,

@@ -24,3 +24,5 @@
 - [Production directory baseline](production-directory-baseline.md) — publish-time data overwrite may leave production empty; restore only the approved baseline when the directory has no rows.
 - [Member conduct policy text](member-conduct-policy.md) — preserve the supplied Korean original verbatim; legal review, rewriting, and unprovided translations are out of scope.
 - [Privacy policy source handling](privacy-policy-source.md) — preserve the supplied Korean policy and unresolved placeholders; do not infer owner/contact details or create legal translations.
+- [Policy localization](policy-localization.md) — Korean controls; English and Chinese are version-bound reference text with an explicit Korean fallback.
+- [Privacy version sequencing](privacy-policy-sequences.md) — the development database still rejects sequence zero after `db:push`; keep policy version rows positive.
