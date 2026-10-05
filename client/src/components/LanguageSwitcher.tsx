@@ -6,14 +6,20 @@ import {
   DropdownMenuTrigger,
 } from '@/components/ui/dropdown-menu';
 import { Globe } from 'lucide-react';
-import { Language } from '@/lib/i18n';
+import type { Language } from '@/lib/i18n';
 import { useLanguage } from '@/contexts/LanguageContext';
 
-const languages: { code: Language; name: string; flag: string }[] = [
-  { code: 'ko', name: '한국어', flag: '🇰🇷' },
-  { code: 'en', name: 'English', flag: '🇺🇸' },
-  { code: 'zh', name: '中文', flag: '🇨🇳' },
+const languages: { code: Language; name: string; flag: string; shortLabel: string }[] = [
+  { code: 'ko', name: '한국어', flag: '🇰🇷', shortLabel: 'KO' },
+  { code: 'en', name: 'English', flag: '🇺🇸', shortLabel: 'EN' },
+  { code: 'zh', name: '中文', flag: '🇨🇳', shortLabel: '中文' },
 ];
+
+const languageButtonLabels: Record<Language, (name: string) => string> = {
+  ko: (name) => `언어 선택 · 현재 ${name}`,
+  en: (name) => `Select language · Current: ${name}`,
+  zh: (name) => `选择语言 · 当前：${name}`,
+};
 
 interface LanguageSwitcherProps {
   compact?: boolean;
@@ -23,6 +29,7 @@ export default function LanguageSwitcher({ compact = false }: LanguageSwitcherPr
   const { language, setLanguage } = useLanguage();
 
   const current = languages.find(lang => lang.code === language) || languages[0];
+  const buttonLabel = languageButtonLabels[language](current.name);
 
   return (
     <DropdownMenu>
@@ -31,10 +38,16 @@ export default function LanguageSwitcher({ compact = false }: LanguageSwitcherPr
           variant="outline"
           size="sm"
           className="gap-2"
-          aria-label={`현재 언어: ${current.name}`}
-          title={current.name}
+          aria-label={buttonLabel}
+          title={buttonLabel}
         >
           <Globe className="h-4 w-4" />
+          <span
+            className={`text-xs font-semibold ${compact ? '2xl:hidden' : 'sm:hidden'}`}
+            aria-hidden="true"
+          >
+            {current.shortLabel}
+          </span>
           <span className={compact ? 'hidden 2xl:inline' : 'hidden sm:inline'}>{current.flag}</span>
           <span className={compact ? 'hidden 2xl:inline' : 'hidden sm:inline'}>{current.name}</span>
         </Button>

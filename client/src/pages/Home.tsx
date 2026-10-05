@@ -10,7 +10,7 @@ import { Partner, PostWithTranslations } from '@shared/schema';
 import { parseHomeTranslation, type HomeContent, type HomeLocale } from '@shared/homeContent';
 import { useLanguage } from '@/contexts/LanguageContext';
 import { useAuth } from '@/hooks/useAuth';
-import { getEventMeta, getTranslationSafe, getMetaValue } from '@/lib/postHelpers';
+import { getEventMeta } from '@/lib/postHelpers';
 import { queryKeys, fetchJson } from '@/lib/queryClient';
 import { QueryState } from '@/components/QueryState';
 import EventCard from '@/components/EventCard';
@@ -152,15 +152,6 @@ export default function Home({ previewContent, previewLocale }: HomeProps = {}) 
     && !participationLoading
     && (eventsError || surveysError);
   const memberCount = membersData?.total || 0;
-  const latestNews = news[0];
-  const latestNewsTranslation = latestNews ? getTranslationSafe(latestNews, language) : null;
-  const latestNewsImages = latestNews ? getMetaValue(latestNews.meta || [], 'news.images') : null;
-  const latestNewsImage = latestNews
-    ? latestNews.coverImage ||
-      (Array.isArray(latestNewsImages) && latestNewsImages.length > 0 ? latestNewsImages[0] : null)
-    : null;
-  const latestNewsSummary = latestNewsTranslation?.excerpt || latestNewsTranslation?.subtitle || '';
-  const latestNewsDate = latestNews?.publishedAt || latestNews?.createdAt;
 
   const handleSurveyLoginRequired = () => {
     setLoginRequiredOpen(true);
@@ -211,57 +202,37 @@ export default function Home({ previewContent, previewLocale }: HomeProps = {}) 
               </Link>
             </div>
 
-            {latestNews && (
-              <div className="mt-8 hidden rounded-2xl border border-white/15 bg-white/5 p-4 text-left shadow-2xl backdrop-blur-lg sm:mt-12 sm:block sm:p-6">
-                <div className="flex min-w-0 flex-col gap-4 md:flex-row md:items-center md:gap-6">
-                  {latestNewsImage && (
-                    <div className="w-full overflow-hidden rounded-xl shadow-lg md:w-5/12">
-                      <img
-                        src={latestNewsImage}
-                        alt={latestNewsTranslation?.title || latestNews.slug}
-                        className="h-40 w-full object-cover sm:h-48 md:h-56"
-                        width={800}
-                        height={448}
-                        loading="lazy"
-                      />
-                    </div>
-                  )}
-                  <div className="flex-1 space-y-3">
-                    <div className="flex flex-wrap items-center gap-3 text-sm text-white/80">
-                      <Badge variant="secondary" className="bg-white/20 text-white">
-                         {homeContent.news.title}
-                      </Badge>
-                      {latestNewsDate && <span className="text-white/70">{formatDate(latestNewsDate)}</span>}
-                    </div>
-                    <h3 className="text-xl font-semibold leading-snug text-white sm:text-2xl">
-                      {latestNewsTranslation?.title || latestNews.slug}
-                    </h3>
-                    {latestNewsSummary && (
-                      <p className="text-white/80 line-clamp-3 md:line-clamp-2">{latestNewsSummary}</p>
-                    )}
-                    <div className="flex flex-wrap gap-3">
-                      <Link href={`/news/${latestNews.id}`}>
-                        <Button size="lg" className="btn-accent w-full sm:w-auto" data-testid="hero-latest-news">
-                           {homeContent.news.readMore}
-                          <ArrowRight className="h-4 w-4" />
-                        </Button>
-                      </Link>
-                      <Link href="/news">
-                        <Button
-                          size="lg"
-                          variant="outline"
-                          className="w-full border-white text-white hover:bg-white/10 sm:w-auto"
-                          data-testid="hero-view-all-news"
-                        >
-                           {homeContent.news.viewAll}
-                        </Button>
-                      </Link>
-                    </div>
-                  </div>
-                </div>
-              </div>
-            )}
           </div>
+        </div>
+      </section>
+
+      {/* Latest News */}
+      <section className="bg-muted dark:bg-muted py-12 sm:py-16">
+        <div className="container">
+          <div className="mb-8 flex flex-col items-start gap-4 sm:flex-row sm:items-center sm:justify-between">
+            <div>
+                <h2 className="mb-2 text-2xl font-bold text-foreground sm:text-3xl">{homeContent.news.title}</h2>
+                <p className="text-muted-foreground">{homeContent.news.subtitle}</p>
+            </div>
+            <Link href="/news">
+              <Button variant="outline" className="w-full sm:w-auto" data-testid="link-all-news">
+                {homeContent.news.viewAll}
+                <ArrowRight className="h-4 w-4" />
+              </Button>
+            </Link>
+          </div>
+
+          <QueryState
+            isLoading={newsLoading}
+            isError={newsError}
+            onRetry={() => refetchNews()}
+            empty={news.length === 0}
+             emptyMessage={homeContent.news.empty}
+          >
+            <div className="grid gap-6 lg:grid-cols-3">
+              {news.map((post: PostWithTranslations) => <NewsCard key={post.id} post={post} />)}
+            </div>
+          </QueryState>
         </div>
       </section>
 
@@ -326,36 +297,6 @@ export default function Home({ previewContent, previewLocale }: HomeProps = {}) 
           </div>
         </section>
       )}
-
-      {/* Latest News */}
-      <section className="bg-muted dark:bg-muted py-12 sm:py-16">
-        <div className="container">
-          <div className="mb-8 flex flex-col items-start gap-4 sm:flex-row sm:items-center sm:justify-between">
-            <div>
-                <h2 className="mb-2 text-2xl font-bold text-foreground sm:text-3xl">{homeContent.news.title}</h2>
-                <p className="text-muted-foreground">{homeContent.news.subtitle}</p>
-            </div>
-            <Link href="/news">
-              <Button variant="outline" className="w-full sm:w-auto" data-testid="link-all-news">
-                {homeContent.news.viewAll}
-                <ArrowRight className="h-4 w-4" />
-              </Button>
-            </Link>
-          </div>
-          
-          <QueryState
-            isLoading={newsLoading}
-            isError={newsError}
-            onRetry={() => refetchNews()}
-            empty={news.length === 0}
-             emptyMessage={homeContent.news.empty}
-          >
-            <div className="grid gap-6 lg:grid-cols-3">
-              {news.map((post: PostWithTranslations) => <NewsCard key={post.id} post={post} />)}
-            </div>
-          </QueryState>
-        </div>
-      </section>
 
       <LoginRequiredDialog
         open={loginRequiredOpen}
