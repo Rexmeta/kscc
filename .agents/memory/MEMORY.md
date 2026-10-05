@@ -26,3 +26,4 @@
 - [Privacy policy source handling](privacy-policy-source.md) — preserve the supplied Korean policy and unresolved placeholders; do not infer owner/contact details or create legal translations.
 - [Policy localization](policy-localization.md) — Korean controls; English and Chinese are version-bound reference text with an explicit Korean fallback.
 - [Privacy version sequencing](privacy-policy-sequences.md) — the development database still rejects sequence zero after `db:push`; keep policy version rows positive.
+- [Locale reactivity](locale-reactivity.md) — components that use the global translation helper must also subscribe to language context to rerender on selection.

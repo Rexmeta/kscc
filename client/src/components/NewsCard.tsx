@@ -3,7 +3,7 @@ import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
 import { Calendar, Eye, Share2, ArrowRight } from 'lucide-react';
 import { PostWithTranslations } from '@shared/schema';
-import { t } from '@/lib/i18n';
+import { t, type Language } from '@/lib/i18n';
 import { Link } from 'wouter';
 import { useLanguage } from '@/contexts/LanguageContext';
 import { getTranslationSafe, getMetaValue } from '@/lib/postHelpers';
@@ -12,8 +12,39 @@ interface NewsCardProps {
   post: PostWithTranslations;
 }
 
+const newsCardCopy: Record<Language, {
+  newsCategory: string;
+  createdAt: string;
+  published: string;
+  unpublished: string;
+  share: string;
+}> = {
+  ko: {
+    newsCategory: '뉴스',
+    createdAt: '작성일',
+    published: '발행됨',
+    unpublished: '미발행',
+    share: '공유하기',
+  },
+  en: {
+    newsCategory: 'News',
+    createdAt: 'Created',
+    published: 'Published',
+    unpublished: 'Unpublished',
+    share: 'Share',
+  },
+  zh: {
+    newsCategory: '新闻',
+    createdAt: '创建时间',
+    published: '已发布',
+    unpublished: '未发布',
+    share: '分享',
+  },
+};
+
 export default function NewsCard({ post }: NewsCardProps) {
   const { language } = useLanguage();
+  const copy = newsCardCopy[language];
   const translation = getTranslationSafe(post, language);
   const category = getMetaValue(post.meta || [], 'news.category') || 'notice';
   const viewCount = getMetaValue(post.meta || [], 'news.viewCount') || 0;
@@ -27,6 +58,7 @@ export default function NewsCard({ post }: NewsCardProps) {
       notice: { variant: 'secondary' as const, label: t('news.categories.notice'), className: 'badge-accent' },
       press: { variant: 'default' as const, label: t('news.categories.press'), className: 'badge-primary' },
       activity: { variant: 'outline' as const, label: t('news.categories.activity'), className: 'badge-secondary' },
+      news: { variant: 'secondary' as const, label: copy.newsCategory, className: 'badge-accent' },
     };
     
     const config = badgeMap[category as keyof typeof badgeMap] || { variant: 'outline' as const, label: category, className: '' };
@@ -35,7 +67,8 @@ export default function NewsCard({ post }: NewsCardProps) {
 
   const formatDate = (date: string | Date) => {
     const dateObj = typeof date === 'string' ? new Date(date) : date;
-    return dateObj.toLocaleDateString('ko-KR', {
+    const locale = language === 'zh' ? 'zh-CN' : language === 'en' ? 'en-US' : 'ko-KR';
+    return dateObj.toLocaleDateString(locale, {
       year: 'numeric',
       month: '2-digit',
       day: '2-digit',
@@ -139,7 +172,7 @@ export default function NewsCard({ post }: NewsCardProps) {
               size="sm"
               onClick={handleShare}
               className="p-2 h-auto text-muted-foreground hover:text-primary"
-              title="공유하기"
+              title={copy.share}
               data-testid={`button-share-${post.id}`}
             >
               <Share2 className="h-4 w-4" />
@@ -151,15 +184,15 @@ export default function NewsCard({ post }: NewsCardProps) {
         <div className="mt-4 pt-4 border-t border-border">
           <div className="flex items-center justify-between text-xs text-muted-foreground">
             <span>
-              작성일: {formatDate(post.createdAt)}
+              {copy.createdAt}: {formatDate(post.createdAt)}
             </span>
             {post.status === 'published' ? (
               <Badge variant="default" className="badge-primary text-xs">
-                발행됨
+                {copy.published}
               </Badge>
             ) : (
               <Badge variant="secondary" className="text-xs">
-                미발행
+                {copy.unpublished}
               </Badge>
             )}
           </div>
