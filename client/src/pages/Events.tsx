@@ -241,8 +241,7 @@ export default function EventsPage() {
         open={loginRequiredOpen}
         onOpenChange={setLoginRequiredOpen}
         onLogin={goToLogin}
-        title="로그인이 필요한 서비스입니다"
-        description="설문 참여는 로그인 후에 사용할 수 있습니다."
+        variant="survey"
       />
     </div>
   );
