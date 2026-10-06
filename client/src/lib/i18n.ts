@@ -317,6 +317,7 @@ export interface TranslationKeys {
   'auth.login.email': string;
   'auth.login.password': string;
   'auth.login.submit': string;
+  'auth.login.noAccount': string;
   'auth.login.register': string;
   'auth.wechat.login': string;
   'auth.wechat.register': string;
@@ -702,6 +703,7 @@ const translations: Record<Language, TranslationKeys> = {
     'auth.login.email': '이메일',
     'auth.login.password': '비밀번호',
     'auth.login.submit': '로그인',
+    'auth.login.noAccount': '아직 계정이 없으신가요?',
     'auth.login.register': '회원가입',
     'auth.wechat.login': 'WeChat으로 로그인 / 가입',
     'auth.wechat.register': 'WeChat으로 가입 / 로그인',
@@ -1085,6 +1087,7 @@ const translations: Record<Language, TranslationKeys> = {
     'auth.login.email': 'Email',
     'auth.login.password': 'Password',
     'auth.login.submit': 'Login',
+    'auth.login.noAccount': "Don't have an account yet?",
     'auth.login.register': 'Register',
     'auth.wechat.login': 'Sign in / sign up with WeChat',
     'auth.wechat.register': 'Sign up / sign in with WeChat',
@@ -1468,6 +1471,7 @@ const translations: Record<Language, TranslationKeys> = {
     'auth.login.email': '邮箱',
     'auth.login.password': '密码',
     'auth.login.submit': '登录',
+    'auth.login.noAccount': '还没有账户吗？',
     'auth.login.register': '注册',
     'auth.wechat.login': '使用微信登录 / 注册',
     'auth.wechat.register': '使用微信注册 / 登录',

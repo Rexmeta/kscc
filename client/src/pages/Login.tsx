@@ -11,6 +11,7 @@ import { z } from 'zod';
 import { useAuth } from '@/hooks/useAuth';
 import { useToast } from '@/hooks/use-toast';
 import { t } from '@/lib/i18n';
+import { useLanguage } from '@/contexts/LanguageContext';
 import {
   Dialog,
   DialogContent,
@@ -26,6 +27,7 @@ const loginSchema = z.object({
 type LoginForm = z.infer<typeof loginSchema>;
 
 export default function LoginPage() {
+  useLanguage();
   const [showPassword, setShowPassword] = useState(false);
   const [forgotPasswordOpen, setForgotPasswordOpen] = useState(false);
   const [, setLocation] = useLocation();
@@ -148,7 +150,7 @@ export default function LoginPage() {
               
                <div className="mt-4 text-center sm:mt-6">
                 <p className="text-sm text-muted-foreground dark:text-muted-foreground">
-                  아직 계정이 없으신가요?{' '}
+                   {t('auth.login.noAccount')}{' '}
                   <Link href="/register" className="text-primary hover:underline">
                     {t('auth.login.register')}
                   </Link>
