@@ -81,8 +81,8 @@
     "drizzle-orm": "^0.45.2",
     "drizzle-zod": "^0.7.0",
     "embla-carousel-react": "^8.6.0",
-    "express": "^5.2.1",
-    "express-rate-limit": "^8.6.2",
+    "express": "^5.3.0",
+    "express-rate-limit": "^8.7.3",
     "express-session": "^1.18.1",
     "framer-motion": "^11.13.1",
     "helmet": "^8.1.0",
@@ -140,6 +140,9 @@
     "bufferutil": "^4.0.8"
   },
   "overrides": {
+    "express-rate-limit": {
+      "ip-address": "^10.7.6"
+    },
     "gaxios": {
       "uuid": "^11.1.1"
     },
