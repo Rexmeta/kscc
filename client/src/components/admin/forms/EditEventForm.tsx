@@ -1,4 +1,5 @@
 import { useForm } from 'react-hook-form';
+import type { z } from 'zod';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useLocation } from 'wouter';
 import { Button } from '@/components/ui/button';
@@ -30,7 +31,7 @@ export function EditEventForm({ event, onSuccess }: { event: PostWithTranslation
   const eventDate = parseEventDateTime(getMetaValue(eventMeta, 'event.eventDate'));
   const isPastEvent = eventDate ? eventDate < new Date() : false;
 
-  const { register, handleSubmit, formState: { errors }, setValue, watch } = useForm<EventFormValues>({
+  const { register, handleSubmit, formState: { errors }, setValue, watch } = useForm<z.input<typeof eventSchema>, unknown, EventFormValues>({
     resolver: zodResolver(eventSchema),
     defaultValues: {
       title: translation?.title || '',

@@ -32,7 +32,7 @@ export function CreateResourceDialog({ onSuccess, open, onOpenChange }: CreateRe
   const { user, isAdmin, hasPermission } = useAuth();
   const canPublish = isAdmin || hasPermission('resource.publish');
 
-  const { register, handleSubmit, formState: { errors }, reset, setValue, watch } = useForm<z.infer<typeof resourceSchema>>({
+  const { register, handleSubmit, formState: { errors }, reset, setValue, watch } = useForm<z.input<typeof resourceSchema>, unknown, z.output<typeof resourceSchema>>({
     resolver: zodResolver(resourceSchema),
     defaultValues: {
       title: '',
@@ -46,8 +46,8 @@ export function CreateResourceDialog({ onSuccess, open, onOpenChange }: CreateRe
     }
   });
 
-  const isPublished = watch('isPublished');
-  const visibility = watch('visibility');
+  const isPublished = watch('isPublished') ?? false;
+  const visibility = watch('visibility') ?? 'public';
   const category = watch('category');
 
   const handleFileUpload = async (result: UploadResult<Record<string, unknown>, Record<string, unknown>>) => {

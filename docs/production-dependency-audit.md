@@ -72,3 +72,48 @@ variables, connection strings, or internal error details.
   Express within major version 5 to `^5.3.0`, whose dependency range
   requires patched `proxy-addr@^2.0.8`, so installs do not bypass the
   firewall.
+
+## Follow-up remediation verified November 5, 2026
+
+The following versions resolve all 11 findings in the dependency remediation
+request, including repeated advisories against Vite and both installed selector
+parser versions:
+
+| Package | Resolved version | Advisory |
+| --- | --- | --- |
+| body-parser | 2.4.0 | GHSA-27r3-jxmh-p828 |
+| Vite | 6.4.5 | GHSA-587h-7wmj-h5pm, GHSA-698v-4r3x-3vcv, GHSA-r825-w8mm-5pxw, GHSA-rq7h-c2jc-7f22, GHSA-9jrq-w75r-8gcw |
+| source-map-js | 1.2.2 | GHSA-68fv-2mgg-jv7q |
+| Zod | 4.6.7 | GHSA-mrhx-c7xc-m3w5 |
+| qs | 6.17.1 | GHSA-6pq8-jhm2-2vcw |
+| postcss-selector-parser | 6.1.5 | GHSA-rj75-hqrm-r3gf |
+
+Express now resolves to 5.3.0. Patched transitive minimums are enforced with
+npm overrides because the latest compatible parents still permit the affected
+versions. Typography pins selector-parser 6.0.10; its override stays within
+major version 6 rather than migrating the site's Tailwind 3 styles to Tailwind 4.
+There are no advisory exceptions or disabled audit checks.
+
+Zod requires a major upgrade. Its integrations were updated together:
+drizzle-zod 0.8.3, @hookform/resolvers 7.0.3, and zod-validation-error 5.0.0.
+The app uses the patched Zod 4 API, not the bundled legacy `zod/v3` API.
+API validation still returns the `errors` response property, sourced from
+Zod's `issues`. Form input and parsed output types are separate, and partial
+updates deliberately omit creation defaults to preserve existing stored values.
+
+Verification:
+
+- `npm ci`: successful; zero vulnerabilities.
+- `npm audit` and `npm run audit:production`: zero findings.
+- `npm run check` and `npm run build`: successful.
+- `npm run test:dependencies`: focused coverage for bounded collection rejection,
+  form defaults/transforms/errors, URL/date normalization, partial updates,
+  Drizzle schema compatibility, malformed compressed bodies, and public API
+  validation responses.
+- The full `npm test` run initially reported 98 passing and 16 failing tests.
+  One failure exposed the Zod optional/default behavior and was corrected;
+  its existing partner-contract test passes when rerun in isolation.
+  Other failures involve old bearer-token/CSRF fixtures, cache-header
+  expectations, and shared database history/scheduled-claim fixtures.
+  The full suite is not a passing release gate; do not treat the clean audits
+  or focused compatibility tests as a substitute for resolving those failures.

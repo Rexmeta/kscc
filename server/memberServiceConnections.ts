@@ -7,6 +7,7 @@ import {
   memberServiceOrganizations,
   memberServiceConsentSchema,
   memberServiceConnectionDraftSchema,
+  memberServiceConnectionDraftUpdateSchema,
   memberServiceConnectionMessageSchema,
   memberServiceDisclosureScopeSchema,
   type MemberServiceConnectionDraftInput,
@@ -255,7 +256,7 @@ export async function updateConnectionDraft(
   rawInput: unknown,
   correlationId: string,
 ) {
-  const input = memberServiceConnectionDraftSchema.partial().omit({ organizationId: true }).parse(rawInput);
+  const input = memberServiceConnectionDraftUpdateSchema.parse(rawInput);
   return db.transaction(async (tx) => {
     const [existing] = await tx
       .select()

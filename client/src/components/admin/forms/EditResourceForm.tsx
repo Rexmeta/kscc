@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { useForm } from 'react-hook-form';
+import type { z } from 'zod';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { Button } from '@/components/ui/button';
@@ -30,7 +31,7 @@ export function EditResourceForm({ resource, onSuccess }: { resource: PostWithTr
   const existingFileUrl: string = fileUrlMeta?.valueText ||
     (typeof fileUrlMeta?.value === 'string' ? fileUrlMeta.value : '') || '';
 
-  const { register, handleSubmit, formState: { errors }, setValue, watch } = useForm<ResourceFormValues>({
+  const { register, handleSubmit, formState: { errors }, setValue, watch } = useForm<z.input<typeof resourceSchema>, unknown, ResourceFormValues>({
     resolver: zodResolver(resourceSchema),
     defaultValues: {
       title: translation?.title || '',
@@ -46,8 +47,8 @@ export function EditResourceForm({ resource, onSuccess }: { resource: PostWithTr
     }
   });
 
-  const isPublished = watch('isPublished');
-  const visibility = watch('visibility');
+  const isPublished = watch('isPublished') ?? false;
+  const visibility = watch('visibility') ?? 'public';
   const category = watch('category');
 
   const handleFileUpload = async (result: UploadResult<Record<string, unknown>, Record<string, unknown>>) => {

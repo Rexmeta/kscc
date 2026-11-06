@@ -43,7 +43,7 @@ export function EditOrganizationMemberDialog({
     ? ORGANIZATION_CATEGORIES.filter((cat) => isExecutiveManagementCategory(cat.value))
     : ORGANIZATION_CATEGORIES;
 
-  const form = useForm<OrganizationMemberFormValues>({
+  const form = useForm<z.input<typeof organizationMemberSchema>, unknown, OrganizationMemberFormValues>({
     resolver: zodResolver(organizationMemberSchema),
     defaultValues: {
       name: member.name,

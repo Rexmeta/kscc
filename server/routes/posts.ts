@@ -206,7 +206,7 @@ router.get("/", optionalAuthenticateToken, async (req: Request, res: Response) =
     res.json(posts);
   } catch (error) {
     if (error instanceof z.ZodError) {
-      return res.status(400).json({ message: "Invalid query parameters", errors: error.errors });
+      return res.status(400).json({ message: "Invalid query parameters", errors: error.issues });
     }
     emitOperationalEvent("post.operation", "error", {
       correlationId: getCorrelationId(req),
@@ -263,7 +263,7 @@ router.get("/slug/:slug", optionalAuthenticateToken, async (req: Request, res: R
     res.json(post);
   } catch (error) {
     if (error instanceof z.ZodError) {
-      return res.status(400).json({ message: "Invalid locale", errors: error.errors });
+      return res.status(400).json({ message: "Invalid locale", errors: error.issues });
     }
     emitOperationalEvent("post.operation", "error", {
       correlationId: getCorrelationId(req),
@@ -290,7 +290,7 @@ router.get("/history", authenticateToken, async (req: Request, res: Response) =>
     });
   } catch (error) {
     if (error instanceof z.ZodError) {
-      return res.status(400).json({ message: "Invalid translation history query", errors: error.errors });
+      return res.status(400).json({ message: "Invalid translation history query", errors: error.issues });
     }
     emitOperationalEvent("post.operation", "error", {
       correlationId: getCorrelationId(req),
@@ -328,7 +328,7 @@ router.get("/:id", optionalAuthenticateToken, async (req: Request, res: Response
     res.json(post);
   } catch (error) {
     if (error instanceof z.ZodError) {
-      return res.status(400).json({ message: "Invalid post ID", errors: error.errors });
+      return res.status(400).json({ message: "Invalid post ID", errors: error.issues });
     }
     emitOperationalEvent("post.operation", "error", {
       correlationId: getCorrelationId(req),
@@ -382,7 +382,7 @@ router.post("/:id/register", authenticateToken, async (req: Request, res: Respon
       .json(toOwnEventRegistration(registration));
   } catch (error) {
     if (error instanceof z.ZodError) {
-      return res.status(400).json({ message: "Invalid registration data", errors: error.errors });
+      return res.status(400).json({ message: "Invalid registration data", errors: error.issues });
     }
     if (error instanceof EventRegistrationError) {
       const status = error.code === "EVENT_NOT_FOUND" ? 404
@@ -425,7 +425,7 @@ router.get("/:id/registrations", authenticateToken, async (req: Request, res: Re
     res.json(registrations.map(toAdminEventRegistration));
   } catch (error) {
     if (error instanceof z.ZodError) {
-      return res.status(400).json({ message: "Invalid post ID", errors: error.errors });
+      return res.status(400).json({ message: "Invalid post ID", errors: error.issues });
     }
     emitOperationalEvent("event.registration", "error", {
       correlationId: getCorrelationId(req),
@@ -541,7 +541,7 @@ router.post("/", authenticateToken, async (req: Request, res: Response) => {
       });
     }
     if (error instanceof z.ZodError) {
-      return res.status(400).json({ message: "Invalid post data", errors: error.errors });
+      return res.status(400).json({ message: "Invalid post data", errors: error.issues });
     }
     if (error instanceof PostMetaValidationError) {
       return res.status(400).json({ message: error.message });
@@ -593,7 +593,7 @@ router.patch("/:id/status", authenticateToken, async (req: Request, res: Respons
       return res.status(400).json({ message: error.message });
     }
     if (error instanceof z.ZodError) {
-      return res.status(400).json({ message: "Invalid post status", errors: error.errors });
+      return res.status(400).json({ message: "Invalid post status", errors: error.issues });
     }
     emitOperationalEvent("post.operation", "error", {
       correlationId: getCorrelationId(req),
@@ -680,7 +680,7 @@ router.patch("/:id", authenticateToken, async (req: Request, res: Response) => {
       return res.status(400).json({ message: error.message });
     }
     if (error instanceof z.ZodError) {
-      return res.status(400).json({ message: "Invalid update data", errors: error.errors });
+      return res.status(400).json({ message: "Invalid update data", errors: error.issues });
     }
     if (error instanceof PostMetaValidationError) {
       return res.status(400).json({ message: error.message });
@@ -716,7 +716,7 @@ router.delete("/:id", authenticateToken, async (req: Request, res: Response) => 
     res.status(204).send();
   } catch (error) {
     if (error instanceof z.ZodError) {
-      return res.status(400).json({ message: "Invalid post ID", errors: error.errors });
+      return res.status(400).json({ message: "Invalid post ID", errors: error.issues });
     }
     emitOperationalEvent("post.operation", "error", {
       correlationId: getCorrelationId(req),
@@ -752,7 +752,7 @@ router.post("/:id/translations", authenticateToken, async (req: Request, res: Re
     res.json(translation);
   } catch (error) {
     if (error instanceof z.ZodError) {
-      return res.status(400).json({ message: "Invalid translation data", errors: error.errors });
+      return res.status(400).json({ message: "Invalid translation data", errors: error.issues });
     }
     emitOperationalEvent("post.operation", "error", {
       correlationId: getCorrelationId(req),
@@ -788,7 +788,7 @@ router.get("/:id/translation-history", authenticateToken, async (req: Request, r
     });
   } catch (error) {
     if (error instanceof z.ZodError) {
-      return res.status(400).json({ message: "Invalid translation history request", errors: error.errors });
+      return res.status(400).json({ message: "Invalid translation history request", errors: error.issues });
     }
     emitOperationalEvent("post.operation", "error", {
       correlationId: getCorrelationId(req),
@@ -838,7 +838,7 @@ router.get("/:id/meta", optionalAuthenticateToken, async (req: Request, res: Res
     }
   } catch (error) {
     if (error instanceof z.ZodError) {
-      return res.status(400).json({ message: "Invalid post ID", errors: error.errors });
+      return res.status(400).json({ message: "Invalid post ID", errors: error.issues });
     }
     if (error instanceof PostMetaValidationError) {
       return res.status(400).json({ message: error.message });
@@ -875,7 +875,7 @@ router.post("/:id/meta", authenticateToken, async (req: Request, res: Response) 
     res.json({ success: true });
   } catch (error) {
     if (error instanceof z.ZodError) {
-      return res.status(400).json({ message: "Invalid meta data", errors: error.errors });
+      return res.status(400).json({ message: "Invalid meta data", errors: error.issues });
     }
     if (error instanceof PostMetaValidationError) {
       return res.status(400).json({ message: error.message });
@@ -906,7 +906,7 @@ router.post("/:id/meta/increment", authenticateToken, requireAdmin, async (req: 
     res.json({ success: true, key, value: newValue });
   } catch (error) {
     if (error instanceof z.ZodError) {
-      return res.status(400).json({ message: "Invalid increment data", errors: error.errors });
+      return res.status(400).json({ message: "Invalid increment data", errors: error.issues });
     }
     if (error instanceof PostMetaValidationError) {
       return res.status(400).json({ message: error.message });

@@ -573,9 +573,7 @@ const normalizeHttpUrlInput = (value: unknown) => {
   return `https://${trimmed}`;
 };
 
-export const httpUrlSchema = z.preprocess(
-  normalizeHttpUrlInput,
-  z.string()
+const normalizedHttpUrlSchema = z.string()
     .trim()
     .url("유효한 URL을 입력해주세요.")
     .refine((value) => {
@@ -585,7 +583,11 @@ export const httpUrlSchema = z.preprocess(
       } catch {
         return false;
       }
-    }, "URL은 HTTP 또는 HTTPS 주소여야 합니다."),
+    }, "URL은 HTTP 또는 HTTPS 주소여야 합니다.");
+
+export const httpUrlSchema = z.preprocess(
+  normalizeHttpUrlInput,
+  normalizedHttpUrlSchema,
 );
 
 export const optionalHttpUrlSchema = z.preprocess(
@@ -656,7 +658,7 @@ const partnerText = (max: number) => z.preprocess(
 export const partnerUrlSchema = z.string()
   .trim()
   .transform((value) => normalizeHttpUrlInput(value) as string)
-  .pipe(httpUrlSchema);
+  .pipe(normalizedHttpUrlSchema);
 
 export const partnerCategorySchema = z.enum(["sponsor", "partner", "government"]);
 
@@ -677,7 +679,12 @@ export const insertPartnerSchema = z.object({
   order: z.number().int().min(0).max(10_000).default(0),
 }).strict();
 
-export const updatePartnerSchema = insertPartnerSchema.partial().refine(
+export const updatePartnerSchema = insertPartnerSchema.partial().extend({
+  // Zod 4 applies defaults inside optional fields. Updates must not silently
+  // reactivate a partner or reset its order when those fields are omitted.
+  isActive: insertPartnerSchema.shape.isActive.unwrap().optional(),
+  order: insertPartnerSchema.shape.order.unwrap().optional(),
+}).refine(
   (data) => Object.keys(data).length > 0,
   { message: "At least one partner field is required" },
 );
@@ -1256,6 +1263,13 @@ export const memberServiceConnectionDraftSchema = z.object({
   disclosureScope: memberServiceDisclosureScopeSchema.optional(),
   consent: memberServiceConsentSchema.optional(),
 }).strict();
+
+export const memberServiceConnectionDraftUpdateSchema = memberServiceConnectionDraftSchema
+  .partial()
+  .omit({ organizationId: true })
+  .extend({
+    language: memberServiceConnectionDraftSchema.shape.language.unwrap().optional(),
+  });
 
 export type MemberServiceAuditLog = typeof memberServiceAuditLogs.$inferSelect;
 

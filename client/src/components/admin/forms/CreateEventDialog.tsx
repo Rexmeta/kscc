@@ -1,4 +1,5 @@
 import { useForm } from 'react-hook-form';
+import type { z } from 'zod';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -9,7 +10,7 @@ import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/u
 import { useAuth } from '@/hooks/useAuth';
 import RichTextEditor from '@/components/RichTextEditor';
 import { type EventFormData } from '@/lib/adminPostMappers';
-import { eventSchema } from '../adminSchemas';
+import { eventSchema, type EventFormValues } from '../adminSchemas';
 import { useCreateEventPost } from '@/hooks/useAdminMutations';
 import { enforceCreatePublishPermission } from '@/lib/adminPermissions';
 
@@ -23,7 +24,7 @@ export function CreateEventDialog({ onSuccess, open, onOpenChange }: CreateEvent
   const { user, isAdmin, hasPermission } = useAuth();
   const canPublish = isAdmin || hasPermission('event.publish');
 
-  const { register, handleSubmit, formState: { errors }, reset, setValue, watch } = useForm<EventFormData>({
+  const { register, handleSubmit, formState: { errors }, reset, setValue, watch } = useForm<z.input<typeof eventSchema>, unknown, EventFormValues>({
     resolver: zodResolver(eventSchema),
     defaultValues: {
       title: '',

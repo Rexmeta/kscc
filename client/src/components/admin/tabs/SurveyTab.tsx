@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { Controller, useForm } from 'react-hook-form';
+import type { z } from 'zod';
 import { CalendarClock, Check, ChevronLeft, ChevronRight, ClipboardList, Plus, Trash2 } from 'lucide-react';
 import { TabsContent } from '@/components/ui/tabs';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
@@ -47,7 +48,8 @@ function asDate(value: Date | string | null | undefined) {
   return Number.isNaN(date.getTime()) ? null : date;
 }
 
-function toDateTimeLocal(value: Date | string | null | undefined) {
+function toDateTimeLocal(value: unknown) {
+  if (!(value instanceof Date) && typeof value !== 'string') return '';
   const date = asDate(value);
   if (!date) return '';
   const pad = (part: number) => String(part).padStart(2, '0');
@@ -120,7 +122,7 @@ export function SurveyTab({ activeTab }: { activeTab: string }) {
     isError: isHistoryError,
     refetch: refetchHistory,
   } = useAdminSurveyHistory(activeTab, selectedSurvey?.id, historyPage, historyPageSize, historySnapshotVersion);
-  const form = useForm<SurveySettingsInput>({
+  const form = useForm<z.input<typeof surveySettingsSchema>, unknown, SurveySettingsInput>({
     resolver: zodResolver(surveySettingsSchema),
     defaultValues,
   });

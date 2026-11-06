@@ -28,7 +28,7 @@ export function CreateOrganizationMemberDialog({ onSuccess, executivesOnly = fal
   const [isActive, setIsActive] = useState(true);
   const [photo, setPhoto] = useState('');
 
-  const form = useForm<OrganizationMemberFormValues>({
+  const form = useForm<z.input<typeof organizationMemberSchema>, unknown, OrganizationMemberFormValues>({
     resolver: zodResolver(organizationMemberSchema),
     defaultValues: {
       name: '',

@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { useForm } from 'react-hook-form';
+import type { z } from 'zod';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
@@ -37,7 +38,7 @@ export function CreateNewsDialog({
   const { user, isAdmin, hasPermission } = useAuth();
   const canPublish = isAdmin || hasPermission('news.publish');
 
-  const { register, handleSubmit, formState: { errors }, reset, setValue, watch } = useForm<NewsFormValues>({
+  const { register, handleSubmit, formState: { errors }, reset, setValue, watch } = useForm<z.input<typeof newsSchema>, unknown, NewsFormValues>({
     resolver: zodResolver(newsSchema),
     defaultValues: {
       title: '',

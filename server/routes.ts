@@ -1013,7 +1013,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       return res.status(201).json({ connection: toConnectionSummary(request) });
     } catch (error) {
       if (error instanceof z.ZodError) {
-        return res.status(400).json({ message: error.errors[0]?.message || "Invalid connection request." });
+        return res.status(400).json({ message: error.issues[0]?.message || "Invalid connection request." });
       }
       if (error instanceof ConnectionNotFoundError) {
         return res.status(404).json({ message: "Organization not found." });
@@ -1104,7 +1104,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       return res.json({ connection: toConnectionSummary(updated) });
     } catch (error) {
       if (error instanceof z.ZodError) {
-        return res.status(400).json({ message: error.errors[0]?.message || "Invalid connection update." });
+        return res.status(400).json({ message: error.issues[0]?.message || "Invalid connection update." });
       }
       if (error instanceof ConnectionNotFoundError) {
         return res.status(404).json({ message: "Connection request not found." });
@@ -1139,7 +1139,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       return res.json({ connection: toConnectionSummary(updated) });
     } catch (error) {
       if (error instanceof z.ZodError) {
-        return res.status(400).json({ message: error.errors[0]?.message || "Invalid submission." });
+        return res.status(400).json({ message: error.issues[0]?.message || "Invalid submission." });
       }
       if (error instanceof ConnectionNotFoundError) {
         return res.status(404).json({ message: "Connection request not found." });
@@ -1179,7 +1179,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       return res.status(201).json({ message });
     } catch (error) {
       if (error instanceof z.ZodError) {
-        return res.status(400).json({ message: error.errors[0]?.message || "Invalid message." });
+        return res.status(400).json({ message: error.issues[0]?.message || "Invalid message." });
       }
       if (error instanceof ConnectionNotFoundError) {
         return res.status(404).json({ message: "Connection request not found." });
@@ -1382,7 +1382,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       res.json({ user: toSafeUser(user) });
     } catch (error) {
       if (error instanceof z.ZodError) {
-        return res.status(400).json({ message: error.errors[0].message });
+        return res.status(400).json({ message: error.issues[0].message });
       }
       if (error instanceof StaleMemberCodeOfConductConsentError) {
         return res.status(409).json({ message: "회원 행동강령이 변경되었습니다. 최신 전문을 확인하고 다시 동의해주세요." });
@@ -1536,7 +1536,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       });
     } catch (error) {
       if (error instanceof z.ZodError) {
-        return res.status(400).json({ message: error.errors[0].message });
+        return res.status(400).json({ message: error.issues[0].message });
       }
       emitOperationalEvent("survey.operation", "error", {
         correlationId: getCorrelationId(_req),
@@ -1558,7 +1558,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       });
     } catch (error) {
       if (error instanceof z.ZodError) {
-        return res.status(400).json({ message: error.errors[0].message });
+        return res.status(400).json({ message: error.issues[0].message });
       }
       emitOperationalEvent("survey.operation", "error", {
         correlationId: getCorrelationId(req),
@@ -1580,7 +1580,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       res.status(201).json({ ...created, historySnapshotVersion: history.snapshotVersion });
     } catch (error) {
       if (error instanceof z.ZodError) {
-        return res.status(400).json({ message: error.errors[0].message });
+        return res.status(400).json({ message: error.issues[0].message });
       }
       emitOperationalEvent("survey.operation", "error", {
         correlationId: getCorrelationId(req),
@@ -1608,7 +1608,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         res.json({ ...updated, historySnapshotVersion: history.snapshotVersion });
       } catch (error) {
         if (error instanceof z.ZodError) {
-          return res.status(400).json({ message: error.errors[0].message });
+          return res.status(400).json({ message: error.issues[0].message });
         }
         emitOperationalEvent("survey.operation", "error", {
           correlationId: getCorrelationId(req),
@@ -1632,7 +1632,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         res.json(deactivated);
       } catch (error) {
         if (error instanceof z.ZodError) {
-          return res.status(400).json({ message: error.errors[0].message });
+          return res.status(400).json({ message: error.issues[0].message });
         }
         emitOperationalEvent("survey.operation", "error", {
           correlationId: getCorrelationId(req),
@@ -1665,7 +1665,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         });
       } catch (error) {
         if (error instanceof z.ZodError) {
-          return res.status(400).json({ message: error.errors[0].message });
+          return res.status(400).json({ message: error.issues[0].message });
         }
         emitOperationalEvent("survey.operation", "error", {
           correlationId: getCorrelationId(req),
@@ -1697,7 +1697,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   const accountClosureSchema = z.object({
     currentPassword: z.string().min(1, "Current password is required"),
     confirmation: z.enum(["계정을 폐쇄합니다", "DELETE MY ACCOUNT"], {
-      errorMap: () => ({ message: "The account closure confirmation does not match" }),
+      error: "The account closure confirmation does not match",
     }),
   }).strict();
 
@@ -1752,7 +1752,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       res.json({ ...toSafeUser(updatedUser) });
     } catch (error) {
       if (error instanceof z.ZodError) {
-        return res.status(400).json({ message: error.errors[0].message });
+        return res.status(400).json({ message: error.issues[0].message });
       }
       if (isUniqueViolation(error)) {
         return res.status(409).json({ message: "Email already in use" });
@@ -1796,7 +1796,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       return res.json({ message: "Account closed successfully" });
     } catch (error) {
       if (error instanceof z.ZodError) {
-        return res.status(400).json({ message: error.errors[0].message });
+        return res.status(400).json({ message: error.issues[0].message });
       }
       if (error instanceof AccountClosureError) {
         if (error.code === "INVALID_REAUTH") {
@@ -1887,7 +1887,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       });
     } catch (error) {
       if (error instanceof z.ZodError) {
-        return res.status(400).json({ message: "Invalid user query", errors: error.errors });
+        return res.status(400).json({ message: "Invalid user query", errors: error.issues });
       }
       res.status(500).json({ message: "Internal server error" });
     }
@@ -1910,7 +1910,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       res.json({ message: "User password reset successfully" });
     } catch (error) {
       if (error instanceof z.ZodError) {
-        return res.status(400).json({ message: error.errors[0].message });
+        return res.status(400).json({ message: error.issues[0].message });
       }
       res.status(500).json({ message: "Internal server error" });
     }
@@ -1960,7 +1960,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       res.json({ ...toSafeUser(updatedUser) });
     } catch (error) {
       if (error instanceof z.ZodError) {
-        return res.status(400).json({ message: "Invalid user role", errors: error.errors });
+        return res.status(400).json({ message: "Invalid user role", errors: error.issues });
       }
       if (error instanceof AuthorizationStateError) {
         return res.status(400).json({ message: error.message });
@@ -2102,7 +2102,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         });
       } catch (error) {
         if (error instanceof z.ZodError) {
-          return res.status(400).json({ message: "Invalid consent evidence access log query", errors: error.errors });
+          return res.status(400).json({ message: "Invalid consent evidence access log query", errors: error.issues });
         }
         emitOperationalEvent("consent_evidence.operation", "error", {
           correlationId: getCorrelationId(req),
@@ -2138,7 +2138,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         if (error instanceof z.ZodError) {
           return res.status(400).json({
             message: "Invalid consent evidence retention hold",
-            errors: error.errors,
+            errors: error.issues,
           });
         }
         emitOperationalEvent("consent_evidence.operation", "error", {
@@ -2172,7 +2172,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         res.json(toConsentEvidenceResponse(result));
       } catch (error) {
         if (error instanceof z.ZodError) {
-          return res.status(400).json({ message: error.errors[0]?.message || "Invalid consent evidence subject" });
+          return res.status(400).json({ message: error.issues[0]?.message || "Invalid consent evidence subject" });
         }
         emitOperationalEvent("consent_evidence.operation", "error", {
           correlationId: getCorrelationId(req),
@@ -2225,7 +2225,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
           .send(`\uFEFF${consentEvidenceCsv(response, conductPolicyContentByVersion)}`);
       } catch (error) {
         if (error instanceof z.ZodError) {
-          return res.status(400).json({ message: error.errors[0]?.message || "Invalid consent evidence subject" });
+          return res.status(400).json({ message: error.issues[0]?.message || "Invalid consent evidence subject" });
         }
         emitOperationalEvent("consent_evidence.operation", "error", {
           correlationId: getCorrelationId(req),
@@ -2269,7 +2269,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       });
     } catch (error) {
       if (error instanceof z.ZodError) {
-        return res.status(400).json({ message: "Invalid request data", errors: error.errors });
+        return res.status(400).json({ message: "Invalid request data", errors: error.issues });
       }
       if (error instanceof AuthorizationStateError) {
         return res.status(400).json({ message: error.message });
@@ -2309,7 +2309,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       });
     } catch (error) {
       if (error instanceof z.ZodError) {
-        return res.status(400).json({ message: "Invalid member query", errors: error.errors });
+        return res.status(400).json({ message: "Invalid member query", errors: error.issues });
       }
       res.status(500).json({ message: "Internal server error" });
     }
@@ -2388,7 +2388,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       res.json(updatedMember);
     } catch (error) {
       if (error instanceof z.ZodError) {
-        return res.status(400).json({ message: error.errors[0].message });
+        return res.status(400).json({ message: error.issues[0].message });
       }
       res.status(400).json({ message: error instanceof Error ? error.message : "Invalid data" });
     }
@@ -2416,7 +2416,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       });
     } catch (error) {
       if (error instanceof z.ZodError) {
-        return res.status(400).json({ message: "Invalid member query", errors: error.errors });
+        return res.status(400).json({ message: "Invalid member query", errors: error.issues });
       }
       res.status(500).json({ message: "Internal server error" });
     }
@@ -2429,7 +2429,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       res.status(201).json(member);
     } catch (error) {
       if (error instanceof z.ZodError) {
-        return res.status(400).json({ message: error.errors[0].message });
+        return res.status(400).json({ message: error.issues[0].message });
       }
       res.status(400).json({ message: error instanceof Error ? error.message : "Invalid member data" });
     }
@@ -2463,7 +2463,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       res.json(updatedMember);
     } catch (error) {
       if (error instanceof z.ZodError) {
-        return res.status(400).json({ message: error.errors[0].message });
+        return res.status(400).json({ message: error.issues[0].message });
       }
       res.status(400).json({ message: error instanceof Error ? error.message : "Invalid data" });
     }
@@ -2523,7 +2523,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         return res.status(409).json({ message: "개인정보처리방침이 변경되었습니다. 최신 문안을 확인하고 다시 동의해주세요." });
       }
       if (error instanceof z.ZodError) {
-        return res.status(400).json({ message: error.errors[0]?.message || "Invalid inquiry data" });
+        return res.status(400).json({ message: error.issues[0]?.message || "Invalid inquiry data" });
       }
       res.status(500).json({ message: "Unable to submit inquiry" });
     }
@@ -2550,7 +2550,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       });
     } catch (error) {
       if (error instanceof z.ZodError) {
-        return res.status(400).json({ message: "Invalid inquiry query", errors: error.errors });
+        return res.status(400).json({ message: "Invalid inquiry query", errors: error.issues });
       }
       res.status(500).json({ message: "Internal server error" });
     }
@@ -2588,7 +2588,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       res.json(inquiry);
     } catch (error) {
       if (error instanceof z.ZodError) {
-        return res.status(400).json({ message: error.errors[0]?.message || "Invalid inquiry update" });
+        return res.status(400).json({ message: error.issues[0]?.message || "Invalid inquiry update" });
       }
       res.status(500).json({ message: "Unable to update inquiry" });
     }
@@ -2653,7 +2653,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       res.status(201).json({ inquiry: updatedInquiry, emailSent });
     } catch (error) {
       if (error instanceof z.ZodError) {
-        return res.status(400).json({ message: error.errors[0]?.message || "Invalid inquiry reply" });
+        return res.status(400).json({ message: error.issues[0]?.message || "Invalid inquiry reply" });
       }
       // Do not serialize request data or provider errors into application logs.
       emitOperationalEvent("inquiry.reply", "error", {
@@ -2707,7 +2707,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       });
     } catch (error) {
       if (error instanceof z.ZodError) {
-        return res.status(400).json({ message: "Invalid partner query", errors: error.errors });
+        return res.status(400).json({ message: "Invalid partner query", errors: error.issues });
       }
       res.status(500).json({ message: "Internal server error" });
     }
@@ -2720,7 +2720,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       res.status(201).json(partner);
     } catch (error) {
       if (error instanceof z.ZodError) {
-        return res.status(400).json({ message: error.errors[0]?.message || "Invalid partner data" });
+        return res.status(400).json({ message: error.issues[0]?.message || "Invalid partner data" });
       }
       emitOperationalEvent("partner.operation", "error", {
         correlationId: getCorrelationId(req),
@@ -2744,7 +2744,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       res.json(updatedPartner);
     } catch (error) {
       if (error instanceof z.ZodError) {
-        return res.status(400).json({ message: error.errors[0]?.message || "Invalid partner data" });
+        return res.status(400).json({ message: error.issues[0]?.message || "Invalid partner data" });
       }
       emitOperationalEvent("partner.operation", "error", {
         correlationId: getCorrelationId(req),
@@ -2861,7 +2861,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         res.json(members);
       } catch (error) {
         if (error instanceof z.ZodError) {
-          return res.status(400).json({ message: error.errors[0].message });
+          return res.status(400).json({ message: error.issues[0].message });
         }
         res.status(400).json({
           message: error instanceof Error ? error.message : "Invalid organization member order",
@@ -2884,7 +2884,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         res.status(201).json(member);
       } catch (error) {
         if (error instanceof z.ZodError) {
-          return res.status(400).json({ message: error.errors[0].message });
+          return res.status(400).json({ message: error.issues[0].message });
         }
         res.status(400).json({ message: error instanceof Error ? error.message : "Invalid data" });
       }
@@ -2914,7 +2914,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         res.json(updatedMember);
       } catch (error) {
         if (error instanceof z.ZodError) {
-          return res.status(400).json({ message: error.errors[0].message });
+          return res.status(400).json({ message: error.issues[0].message });
         }
         res.status(400).json({ message: error instanceof Error ? error.message : "Invalid data" });
       }

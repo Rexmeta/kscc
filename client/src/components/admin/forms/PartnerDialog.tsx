@@ -54,7 +54,7 @@ export function PartnerDialog({
   const { toast } = useToast();
   const isEdit = Boolean(partner);
   const [serverError, setServerError] = useState('');
-  const form = useForm<PartnerFormValues>({
+  const form = useForm<z.input<typeof insertPartnerSchema>, unknown, PartnerFormValues>({
     resolver: zodResolver(insertPartnerSchema),
     defaultValues,
   });
