@@ -49,7 +49,7 @@ export default function Header() {
     ...(memberServiceBootstrap?.flags.directory
       ? [{ name: t('nav.koreaChinaOrganizations'), href: '/korea-china-organizations' }]
       : []),
-    { name: t('nav.resources'), href: '/resources', requiresAuth: true },
+    { name: t('nav.resources'), href: '/resources' },
     { name: t('nav.contact'), href: '/contact' },
   ];
 

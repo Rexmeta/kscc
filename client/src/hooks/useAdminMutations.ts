@@ -213,8 +213,13 @@ export function useCreateResourcePost(options: {
   return useMutation({
     mutationFn: async (input: CreateResourceInput) => {
       const { _uploadedFileUrl, ...formData } = input;
-      const { post, translation, meta } = mapResourceFormToPost(formData, options.userId, _uploadedFileUrl || formData.fileUrl);
-      return createPost({ post, translation, meta });
+      const { post, translation, meta, chineseTranslation } = mapResourceFormToPost(formData, options.userId, _uploadedFileUrl || formData.fileUrl);
+      return createPost({
+        post,
+        translation,
+        meta,
+        translations: chineseTranslation ? [chineseTranslation] : [],
+      });
     },
     onSuccess: () => {
       toast({ title: '자료가 생성되었습니다' });
@@ -240,25 +245,18 @@ export function useUpdateResourcePost(options: {
     mutationFn: async (input: UpdateResourceInput) => {
       const { _uploadedFileUrl, ...formData } = input;
       const finalFileUrl = _uploadedFileUrl || formData.fileUrl;
+      const mapped = mapResourceFormToPost(formData, '', finalFileUrl);
       return updatePost({
         postId: options.postId,
         post: {
           status: formData.isPublished ? 'published' : 'draft',
           publishedAt: formData.isPublished ? new Date() : null,
           visibility: formData.visibility,
-          tags: [formData.category],
+          tags: mapped.post.tags,
         },
-        translation: {
-          locale: 'ko',
-          title: formData.title,
-          excerpt: formData.excerpt || '',
-          subtitle: formData.excerpt || '',
-          content: formData.content || '',
-        },
-        meta: [
-          { key: RESOURCE_META_KEYS.category, value: formData.category },
-          ...(finalFileUrl ? [{ key: RESOURCE_META_KEYS.fileUrl, value: finalFileUrl }] : []),
-        ],
+        translation: mapped.translation,
+        translations: mapped.chineseTranslation ? [mapped.chineseTranslation] : [],
+        meta: mapped.meta,
       });
     },
     onSuccess: () => {

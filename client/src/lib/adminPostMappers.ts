@@ -272,9 +272,29 @@ export function mapPostToEventForm(post: PostWithTranslations): EventFormData {
 
 export interface ResourceFormData {
   title: string;
-  excerpt: string;
+  excerpt?: string;
   content?: string;
+  titleZh?: string;
+  excerptZh?: string;
+  contentZh?: string;
   category: string;
+  contentType: 'region' | 'industry' | 'guide' | 'policy' | 'document' | 'article';
+  region?: string;
+  industry?: string;
+  sourceName?: string;
+  sourceUrl?: string;
+  sourcePublishedAt?: string;
+  dataAsOf?: string;
+  lastVerifiedAt?: string;
+  reviewDueAt?: string;
+  applicationStartAt?: string;
+  applicationEndAt?: string;
+  resourceStatus?: string;
+  reviewStatus?: 'pending' | 'approved' | 'changes_requested';
+  externalUrl?: string;
+  documentKind?: string;
+  documentLanguage?: string;
+  version?: string;
   tags?: string[];
   fileUrl?: string;
   visibility: 'public' | 'members' | 'premium';
@@ -285,9 +305,28 @@ export function mapResourceFormToPost(formData: ResourceFormData, _authorId: str
   post: Omit<InsertPost, 'id'>;
   translation: Omit<InsertPostTranslation, 'id' | 'postId'>;
   meta: Omit<InsertPostMeta, 'id' | 'postId'>[];
+  chineseTranslation?: Omit<InsertPostTranslation, 'id' | 'postId'>;
 } {
   const slug = createSlug(formData.title);
   const finalFileUrl = fileUrl || formData.fileUrl || '';
+  const optionalMeta: Array<[string, string | undefined]> = [
+    ['region', formData.region],
+    ['industry', formData.industry],
+    ['sourceName', formData.sourceName],
+    ['sourceUrl', formData.sourceUrl],
+    ['sourcePublishedAt', formData.sourcePublishedAt],
+    ['dataAsOf', formData.dataAsOf],
+    ['lastVerifiedAt', formData.lastVerifiedAt],
+    ['reviewDueAt', formData.reviewDueAt],
+    ['applicationStartAt', formData.applicationStartAt],
+    ['applicationEndAt', formData.applicationEndAt],
+    ['status', formData.resourceStatus],
+    ['reviewStatus', formData.reviewStatus || 'pending'],
+    ['externalUrl', formData.externalUrl],
+    ['documentKind', formData.documentKind],
+    ['documentLanguage', formData.documentLanguage],
+    ['version', formData.version],
+  ];
   
   return {
     post: {
@@ -297,13 +336,13 @@ export function mapResourceFormToPost(formData: ResourceFormData, _authorId: str
       status: formData.isPublished ? 'published' : 'draft',
       visibility: formData.visibility,
       isFeatured: false,
-      tags: [formData.category],
+      tags: Array.from(new Set([formData.category, ...(formData.tags || [])])),
       publishedAt: formData.isPublished ? new Date() : null,
     },
     translation: {
       locale: 'ko',
       title: formData.title,
-      excerpt: formData.excerpt,
+      excerpt: formData.excerpt || '',
       content: formData.content || '',
     },
     meta: [
@@ -323,7 +362,22 @@ export function mapResourceFormToPost(formData: ResourceFormData, _authorId: str
         valueTimestamp: null,
         value: null,
       }] : []),
+      { key: RESOURCE_META_KEYS.contentType, valueText: formData.contentType },
+      ...optionalMeta
+        .filter(([, value]) => Boolean(value?.trim()))
+        .map(([key, value]) => ({
+          key: `resource.${key}`,
+          valueText: value!.trim(),
+        })),
     ],
+    ...(formData.titleZh?.trim() ? {
+      chineseTranslation: {
+        locale: 'zh',
+        title: formData.titleZh.trim(),
+        excerpt: formData.excerptZh?.trim() || '',
+        content: formData.contentZh || '',
+      },
+    } : {}),
   };
 }
 
@@ -331,14 +385,39 @@ export function mapPostToResourceForm(post: PostWithTranslations): ResourceFormD
   const translation = post.translations?.find(t => t.locale === 'ko') || post.translations?.[0];
   const categoryMeta = post.meta?.find(meta => meta.key === RESOURCE_META_KEYS.category);
   const fileUrlMeta = post.meta?.find(meta => meta.key === 'resource.fileUrl');
+  const getValue = (key: string) => {
+    const item = post.meta?.find(meta => meta.key === key);
+    return item?.valueText || (typeof item?.value === 'string' ? item.value : '') || '';
+  };
+  const chineseTranslation = post.translations?.find((translation) => translation.locale === 'zh');
   
   return {
     title: translation?.title || post.slug,
     excerpt: translation?.excerpt || '',
     content: translation?.content || '',
+    titleZh: chineseTranslation?.title || '',
+    excerptZh: chineseTranslation?.excerpt || '',
+    contentZh: chineseTranslation?.content || '',
     category: categoryMeta?.valueText ||
       (typeof categoryMeta?.value === 'string' ? categoryMeta.value : '') ||
       (Array.isArray(post.tags) ? post.tags[0] : '') || '',
+    contentType: (getValue(RESOURCE_META_KEYS.contentType) as ResourceFormData['contentType']) || 'document',
+    region: getValue(RESOURCE_META_KEYS.region),
+    industry: getValue(RESOURCE_META_KEYS.industry),
+    sourceName: getValue(RESOURCE_META_KEYS.sourceName),
+    sourceUrl: getValue(RESOURCE_META_KEYS.sourceUrl),
+    sourcePublishedAt: getValue(RESOURCE_META_KEYS.sourcePublishedAt),
+    dataAsOf: getValue(RESOURCE_META_KEYS.dataAsOf),
+    lastVerifiedAt: getValue(RESOURCE_META_KEYS.lastVerifiedAt),
+    reviewDueAt: getValue(RESOURCE_META_KEYS.reviewDueAt),
+    applicationStartAt: getValue(RESOURCE_META_KEYS.applicationStartAt),
+    applicationEndAt: getValue(RESOURCE_META_KEYS.applicationEndAt),
+    resourceStatus: getValue(RESOURCE_META_KEYS.resourceStatus),
+    reviewStatus: (getValue(RESOURCE_META_KEYS.reviewStatus) as ResourceFormData['reviewStatus']) || 'pending',
+    externalUrl: getValue(RESOURCE_META_KEYS.externalUrl),
+    documentKind: getValue(RESOURCE_META_KEYS.documentKind),
+    documentLanguage: getValue(RESOURCE_META_KEYS.documentLanguage),
+    version: getValue(RESOURCE_META_KEYS.version),
     tags: (Array.isArray(post.tags) ? post.tags : []) || [],
     fileUrl: fileUrlMeta?.valueText || (typeof fileUrlMeta?.value === 'string' ? fileUrlMeta.value : ''),
     visibility: post.visibility === 'members' || post.visibility === 'premium' ? post.visibility : 'public',

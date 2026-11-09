@@ -30,7 +30,8 @@ import { parseEventDateTime } from "@shared/eventDateTime";
 import { publicPostAccess } from "./postAccess";
 import { storage } from "./storage";
 import { emitOperationalEvent, getCorrelationId } from "./telemetry";
-const SITEMAP_POST_TYPES = ["news", "event"] as const;
+const SITEMAP_POST_TYPES = ["news", "event", "resource"] as const;
+const LLMS_POST_TYPES = ["news", "event"] as const;
 const SITEMAP_PAGE_SIZE = 100;
 const SEO_HEAD_START = "<!-- SEO_HEAD_START -->";
 const SEO_HEAD_END = "<!-- SEO_HEAD_END -->";
@@ -93,7 +94,7 @@ function getPostImage(post: PostWithTranslations): string | null {
 }
 function getDetailSeo(
   post: PostWithTranslations,
-  postPath: "news" | "events",
+  postPath: "news" | "events" | "resources",
   language: SeoLanguage,
   origin: string,
 ): {
@@ -114,7 +115,9 @@ function getDetailSeo(
   const image = postImageUrl || absoluteUrl(origin, SITE_LOGO_PATH);
   const breadcrumb = buildBreadcrumbJsonLd([
     {
-      name: SEO_DETAIL_BREADCRUMB_LABELS[language][postPath],
+      name: postPath === "resources"
+        ? SEO_PAGE_METADATA[language].resources.title
+        : SEO_DETAIL_BREADCRUMB_LABELS[language][postPath],
       url: absoluteUrl(origin, localizedPath(`/${postPath}`, language)),
     },
     { name: titleText, url: canonicalUrl },
@@ -127,7 +130,7 @@ function getDetailSeo(
     description,
   }).filter((value) => value["@type"] !== "BreadcrumbList");
 
-  if (post.postType === "news") {
+  if (post.postType === "news" || post.postType === "resource") {
     return {
       title,
       description,
@@ -217,6 +220,7 @@ function buildSeoHead(options: {
   language: SeoLanguage;
   noIndex: boolean;
   jsonLd?: Array<Record<string, unknown>>;
+  alternateLanguages?: SeoLanguage[];
 }): string {
   const {
     title,
@@ -227,16 +231,17 @@ function buildSeoHead(options: {
     language,
     noIndex,
     jsonLd = [],
+    alternateLanguages = SEO_LANGUAGES,
   } = options;
   const locale = language === "zh" ? "zh_CN" : language === "ko" ? "ko_KR" : "en_US";
   const alternateLinks = [
-    ...SEO_LANGUAGES.map((alternateLanguage) =>
+    ...alternateLanguages.map((alternateLanguage) =>
       `<link rel="alternate" hreflang="${alternateLanguage}" href="${escapeHtml(
         absoluteUrl(new URL(canonicalUrl).origin, localizedPath(new URL(canonicalUrl).pathname.replace(/\/$/, ""), alternateLanguage)),
       )}" data-seo-alternate="true" />`
     ),
     `<link rel="alternate" hreflang="x-default" href="${escapeHtml(
-      absoluteUrl(new URL(canonicalUrl).origin, localizedPath(new URL(canonicalUrl).pathname.replace(/\/$/, ""), "ko")),
+      absoluteUrl(new URL(canonicalUrl).origin, localizedPath(new URL(canonicalUrl).pathname.replace(/\/$/, ""), alternateLanguages.includes("ko") ? "ko" : alternateLanguages[0] || "ko")),
     )}" data-seo-alternate="true" />`,
   ].join("\n");
 
@@ -305,6 +310,7 @@ interface InitialSeo {
   language: SeoLanguage;
   noIndex: boolean;
   jsonLd?: Array<Record<string, unknown>>;
+  alternateLanguages?: SeoLanguage[];
 }
 
 export async function getInitialSeo(req: Request): Promise<InitialSeo> {
@@ -312,8 +318,8 @@ export async function getInitialSeo(req: Request): Promise<InitialSeo> {
   const pathname = getRequestPathname(req);
   const language = getLanguageFromUrl(req.originalUrl);
   const page = getSeoPageKey(pathname);
-  const detailMatch = pathname.match(/^\/(news|events)\/([^/]+)\/?$/);
-  const detailPath = detailMatch?.[1] as "news" | "events" | undefined;
+  const detailMatch = pathname.match(/^\/(news|events|resources)\/([^/]+)\/?$/);
+  const detailPath = detailMatch?.[1] as "news" | "events" | "resources" | undefined;
   const detailIdentifier = detailMatch?.[2];
   const metadata = page ? SEO_PAGE_METADATA[language][page] : undefined;
   const staticCanonicalUrl = absoluteUrl(origin, localizedPath(pathname, language));
@@ -349,7 +355,8 @@ export async function getInitialSeo(req: Request): Promise<InitialSeo> {
     jsonLd: staticJsonLd,
   };
 
-  if (!detailPath || !detailIdentifier) return fallback;
+  if (!detailPath || !detailIdentifier || (detailPath === "resources" &&
+    ["regions", "industries", "trade", "support", "library"].includes(detailIdentifier))) return fallback;
 
   let identifier: string;
   try {
@@ -359,7 +366,12 @@ export async function getInitialSeo(req: Request): Promise<InitialSeo> {
   }
 
   try {
-    const post = await findPublicDetailPost(detailPath, identifier, language);
+    const post = detailPath === "resources"
+      ? await storage.getPostBySlugWithTranslations(identifier, language, publicPostAccess)
+      : await findPublicDetailPost(detailPath, identifier, language);
+    if (detailPath === "resources" && post?.postType !== "resource") {
+      return { ...fallback, noIndex: true };
+    }
     if (!post) return { ...fallback, noIndex: true };
 
     const detail = getDetailSeo(post, detailPath, language, origin);
@@ -368,6 +380,7 @@ export async function getInitialSeo(req: Request): Promise<InitialSeo> {
       type: post.postType === "news" ? "article" : "website",
       language,
       noIndex: false,
+      alternateLanguages: postLocales(post),
     };
   } catch (error) {
     // A metadata lookup must never prevent the app shell from loading, and a
@@ -394,6 +407,7 @@ export async function renderSeoDocument(req: Request, template: string): Promise
     language: seo.language,
     noIndex: seo.noIndex,
     jsonLd: seo.jsonLd,
+    alternateLanguages: seo.alternateLanguages,
   });
   const replacement = `${SEO_HEAD_START}\n${head}\n${SEO_HEAD_END}`;
   const markerPattern = new RegExp(`${SEO_HEAD_START}[\\s\\S]*?${SEO_HEAD_END}`);
@@ -435,7 +449,7 @@ async function getPublicPostEntries(origin: string): Promise<SitemapEntry[]> {
 
       for (const post of result.posts) {
         if (!post.slug) continue;
-        const postPath = postType === "news" ? "news" : "events";
+        const postPath = postType === "news" ? "news" : postType === "event" ? "events" : "resources";
         const locales = postLocales(post);
         for (const language of locales) {
           entries.push({
@@ -524,7 +538,7 @@ async function getPublicLlmsEntries(origin: string): Promise<LlmsContentEntry[]>
   const entries: LlmsContentEntry[] = [];
 
   for (const language of SEO_LANGUAGES) {
-    for (const postType of SITEMAP_POST_TYPES) {
+    for (const postType of LLMS_POST_TYPES) {
       const result = await storage.getPosts({
         postType,
         status: "published",

@@ -12,7 +12,7 @@ import {
   userMemberships,
   users,
 } from "@shared/schema";
-import { issueAuthToken } from "./auth";
+import { AUTH_SESSION_COOKIE, CSRF_COOKIE, issueAuthToken } from "./auth";
 
 const databaseAvailable = Boolean(process.env.DATABASE_URL);
 
@@ -113,12 +113,53 @@ test(
       isFeatured: false,
       tags: [],
     });
+    const resource = await storage.createPost({
+      postType: "resource",
+      slug: `resource-review-${suffix}`,
+      primaryLocale: "ko",
+      authorId: admin.id,
+      status: "draft",
+      visibility: "public",
+      isFeatured: false,
+      tags: ["policy"],
+    });
+    await storage.upsertPostTranslation({
+      postId: resource.id,
+      locale: "ko",
+      title: "Reviewable policy draft",
+      excerpt: "Source-backed draft",
+      content: "Awaiting editorial review",
+    });
+    await storage.setPostMeta(resource.id, "resource.contentType", "policy");
+    await storage.setPostMeta(resource.id, "resource.reviewStatus", "pending");
+    const privateResource = await storage.createPost({
+      postType: "resource",
+      slug: `private-resource-${suffix}`,
+      primaryLocale: "ko",
+      authorId: admin.id,
+      status: "published",
+      visibility: "members",
+      isFeatured: false,
+      tags: ["document"],
+      publishedAt: new Date(),
+    });
+    await storage.upsertPostTranslation({
+      postId: privateResource.id,
+      locale: "ko",
+      title: "Members-only resource",
+      excerpt: "Private attachment",
+      content: "Private",
+    });
+    await storage.setPostMeta(privateResource.id, "resource.contentType", "document");
+    await storage.setPostMeta(privateResource.id, "resource.region", "비공개지역");
+    await storage.setPostMeta(privateResource.id, "resource.fileUrl", `/objects/private-${suffix}`);
 
     const app = express();
     app.use(express.json());
     const server = await registerRoutes(app);
 
     const tokenFor = (id: string) => issueAuthToken({ id, sessionVersion: 0 }, process.env.SESSION_SECRET!);
+    const csrfToken = `csrf-${suffix}`;
     const request = async (
       path: string,
       userId: string,
@@ -127,10 +168,13 @@ test(
     ) => {
       const address = server.address();
       assert.ok(address && typeof address !== "string");
+      const origin = `http://127.0.0.1:${address.port}`;
       return fetch(`http://127.0.0.1:${address.port}${path}`, {
         method,
         headers: {
-          Authorization: `Bearer ${tokenFor(userId)}`,
+          Cookie: `${AUTH_SESSION_COOKIE}=${tokenFor(userId)}; ${CSRF_COOKIE}=${csrfToken}`,
+          Origin: origin,
+          "x-csrf-token": csrfToken,
           ...(body ? { "Content-Type": "application/json" } : {}),
         },
         body: body ? JSON.stringify(body) : undefined,
@@ -153,6 +197,71 @@ test(
       const publishedPost = await publish.json();
       assert.equal(publishedPost.status, "published");
       assert.ok(publishedPost.publishedAt);
+
+      const address = server.address();
+      assert.ok(address && typeof address !== "string");
+      const baseUrl = `http://127.0.0.1:${address.port}`;
+      const pendingPublish = await request(
+        `/api/posts/${resource.id}/status`,
+        admin.id,
+        "PATCH",
+        { status: "published" },
+      );
+      assert.equal(pendingPublish.status, 409);
+
+      const reviewDraft = await request(`/api/posts/${resource.id}`, admin.id, "PATCH", {
+        post: { status: "draft" },
+        translation: { locale: "ko", title: "Approved policy reference", excerpt: "Verified summary", content: "Reviewed content" },
+        translations: [{ locale: "zh", title: "已审核的政策参考", excerpt: "已核实的摘要", content: "已审核内容" }],
+        meta: [
+          { key: "resource.contentType", valueText: "policy" },
+          { key: "resource.sourceName", valueText: "Official agency" },
+          { key: "resource.sourceUrl", valueText: "https://example.gov/" },
+          { key: "resource.region", valueText: "쓰촨성" },
+          { key: "resource.industry", valueText: "전자정보" },
+          { key: "resource.reviewStatus", valueText: "approved" },
+        ],
+      });
+      assert.equal(reviewDraft.status, 200);
+      assert.equal((await storage.getPostMeta(resource.id, "resource.reviewStatus", await storage.getPostAccessContext(admin.id, true)))?.valueText, "approved");
+
+      const publishReviewed = await request(
+        `/api/posts/${resource.id}/status`,
+        admin.id,
+        "PATCH",
+        { status: "published" },
+      );
+      assert.equal(publishReviewed.status, 200);
+
+      const publicResourceRead = await fetch(
+        `${baseUrl}/api/posts?postType=resource&status=published&search=${encodeURIComponent(resource.slug)}&locale=zh`,
+      );
+      assert.equal(publicResourceRead.status, 200);
+      const publicResourcePayload = await publicResourceRead.json() as { posts: Array<{ slug: string; translations: Array<{ locale: string; title: string }> }> };
+      assert.equal(publicResourcePayload.posts[0]?.slug, resource.slug);
+      assert.equal(
+        publicResourcePayload.posts[0]?.translations.find((translation) => translation.locale === "zh")?.title,
+        "已审核的政策参考",
+      );
+      const filterOptionsResponse = await fetch(`${baseUrl}/api/posts/resource/filter-options`);
+      assert.equal(filterOptionsResponse.status, 200);
+      const filterOptions = await filterOptionsResponse.json() as {
+        regions: string[];
+        industries: string[];
+        types: string[];
+      };
+      assert.ok(filterOptions.regions.includes("쓰촨성"));
+      assert.ok(filterOptions.industries.includes("전자정보"));
+      assert.ok(filterOptions.types.includes("policy"));
+      assert.equal(filterOptions.regions.includes("비공개지역"), false);
+
+      const anonymousPrivateResourceRead = await fetch(
+        `${baseUrl}/api/posts?postType=resource&status=published&search=${encodeURIComponent(privateResource.slug)}`,
+      );
+      assert.equal(anonymousPrivateResourceRead.status, 200);
+      const privateResourcePayload = await anonymousPrivateResourceRead.json() as { posts: Array<{ slug: string; meta: Array<{ key: string }> }> };
+      assert.equal(privateResourcePayload.posts.length, 0);
+      assert.equal(privateResourcePayload.posts.some((item) => item.meta.some((meta) => meta.key === "resource.fileUrl")), false);
 
       const noOpPublish = await request(
         `/api/posts/${post.id}/status`,
@@ -229,7 +338,7 @@ test(
       assert.equal(adminDelete.status, 204);
     } finally {
       await new Promise<void>((resolve) => server.close(() => resolve()));
-      await db.delete(posts).where(eq(posts.id, post.id));
+      await db.delete(posts).where(inArray(posts.id, [post.id, resource.id, privateResource.id]));
       await db.delete(users).where(eq(users.id, publisher.id));
       await db.delete(users).where(eq(users.id, nonPublisher.id));
       await db.delete(users).where(eq(users.id, admin.id));
@@ -347,6 +456,7 @@ test(
     app.use(express.json());
     const server = await registerRoutes(app);
     const tokenFor = (id: string) => issueAuthToken({ id, sessionVersion: 0 }, process.env.SESSION_SECRET!);
+    const csrfToken = `csrf-${suffix}`;
     const request = async (
       path: string,
       userId: string,
@@ -355,10 +465,13 @@ test(
     ) => {
       const address = server.address();
       assert.ok(address && typeof address !== "string");
+      const origin = `http://127.0.0.1:${address.port}`;
       return fetch(`http://127.0.0.1:${address.port}${path}`, {
         method,
         headers: {
-          Authorization: `Bearer ${tokenFor(userId)}`,
+          Cookie: `${AUTH_SESSION_COOKIE}=${tokenFor(userId)}; ${CSRF_COOKIE}=${csrfToken}`,
+          Origin: origin,
+          "x-csrf-token": csrfToken,
           ...(body ? { "Content-Type": "application/json" } : {}),
         },
         body: body ? JSON.stringify(body) : undefined,

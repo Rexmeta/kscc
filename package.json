@@ -17,6 +17,7 @@
     "smoke:api": "node scripts/smoke-api.mjs",
     "release:verify": "node scripts/verify-release.mjs",
     "member-service:import": "tsx scripts/import-member-service-xlsx.ts",
+    "resource-center:seed": "tsx scripts/seed-resource-center.ts",
     "db:push": "drizzle-kit push",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "drizzle-kit migrate",
@@ -26,7 +27,7 @@
     "acl:ensure-page": "tsx server/ensurePageAcl.ts",
     "pages:ensure-home": "tsx server/ensureHomePage.ts",
     "admin:bootstrap": "tsx server/bootstrapAdmin.ts",
-    "test": "tsx --test server/dependencyCompatibility.test.ts server/health.test.ts server/telemetry.test.ts server/seo.test.ts server/regressions.test.ts server/postStatusRoutes.test.ts server/dtos.test.ts server/wechatOAuth.test.ts server/authCsrf.test.ts server/memberServiceConnections.test.ts shared/policies.test.ts shared/privacyPolicy.test.ts client/src/lib/registerFlow.test.ts client/src/lib/wechatLogin.test.ts client/src/lib/adminPostMappers.test.ts client/src/lib/analytics.test.ts client/src/lib/publicPartners.test.ts client/src/lib/frontendReliability.test.ts client/src/lib/homeContent.test.ts client/src/lib/homeParticipation.test.ts"
+    "test": "tsx --test server/dependencyCompatibility.test.ts server/health.test.ts server/telemetry.test.ts server/seo.test.ts server/regressions.test.ts server/postStatusRoutes.test.ts server/dtos.test.ts server/wechatOAuth.test.ts server/authCsrf.test.ts server/memberServiceConnections.test.ts shared/policies.test.ts shared/privacyPolicy.test.ts shared/resourceCenter.test.ts client/src/lib/registerFlow.test.ts client/src/lib/wechatLogin.test.ts client/src/lib/adminPostMappers.test.ts client/src/lib/analytics.test.ts client/src/lib/publicPartners.test.ts client/src/lib/frontendReliability.test.ts client/src/lib/homeContent.test.ts client/src/lib/homeParticipation.test.ts"
   },
   "dependencies": {
     "@google-cloud/storage": "^8.0.1",

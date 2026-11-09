@@ -95,7 +95,8 @@ function Router() {
             <Route path="/korea-china-organizations/:id" component={() => <AdminRoute component={Directory} />} />
             <Route path="/korea-china-organizations" component={KoreaChinaOrganizations} />
             <Route path="/member-service/operator" component={() => <AuthenticatedRoute component={MemberServiceOperator} />} />
-            <Route path="/resources" component={() => <AuthenticatedRoute component={Resources} />} />
+            <Route path="/resources/:resourcePath" component={Resources} />
+            <Route path="/resources" component={Resources} />
             <Route path="/contact" component={Contact} />
             <Route path="/login" component={Login} />
             <Route path="/register" component={Register} />

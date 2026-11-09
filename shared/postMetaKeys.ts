@@ -55,6 +55,23 @@ export const EVENT_META_KEYS = {
 export const RESOURCE_META_KEYS = {
   // Category
   category: 'resource.category', // reports, forms, presentations, guides
+  contentType: 'resource.contentType', // region, industry, guide, policy, document, article
+  region: 'resource.region',
+  industry: 'resource.industry',
+  sourceName: 'resource.sourceName',
+  sourceUrl: 'resource.sourceUrl',
+  sourcePublishedAt: 'resource.sourcePublishedAt',
+  dataAsOf: 'resource.dataAsOf',
+  lastVerifiedAt: 'resource.lastVerifiedAt',
+  reviewDueAt: 'resource.reviewDueAt',
+  applicationStartAt: 'resource.applicationStartAt',
+  applicationEndAt: 'resource.applicationEndAt',
+  resourceStatus: 'resource.status',
+  externalUrl: 'resource.externalUrl',
+  documentKind: 'resource.documentKind',
+  documentLanguage: 'resource.documentLanguage',
+  version: 'resource.version',
+  reviewStatus: 'resource.reviewStatus',
   
   // File information
   fileUrl: 'resource.fileUrl',
@@ -103,6 +120,23 @@ export const POST_META_VISIBILITY: Record<string, MetaVisibility> = {
   [EVENT_META_KEYS.requiresApproval]: 'management',
 
   [RESOURCE_META_KEYS.category]: 'public',
+  [RESOURCE_META_KEYS.contentType]: 'public',
+  [RESOURCE_META_KEYS.region]: 'public',
+  [RESOURCE_META_KEYS.industry]: 'public',
+  [RESOURCE_META_KEYS.sourceName]: 'public',
+  [RESOURCE_META_KEYS.sourceUrl]: 'public',
+  [RESOURCE_META_KEYS.sourcePublishedAt]: 'public',
+  [RESOURCE_META_KEYS.dataAsOf]: 'public',
+  [RESOURCE_META_KEYS.lastVerifiedAt]: 'public',
+  [RESOURCE_META_KEYS.reviewDueAt]: 'management',
+  [RESOURCE_META_KEYS.applicationStartAt]: 'public',
+  [RESOURCE_META_KEYS.applicationEndAt]: 'public',
+  [RESOURCE_META_KEYS.resourceStatus]: 'public',
+  [RESOURCE_META_KEYS.externalUrl]: 'public',
+  [RESOURCE_META_KEYS.documentKind]: 'public',
+  [RESOURCE_META_KEYS.documentLanguage]: 'public',
+  [RESOURCE_META_KEYS.version]: 'public',
+  [RESOURCE_META_KEYS.reviewStatus]: 'management',
   [RESOURCE_META_KEYS.fileUrl]: 'public',
   [RESOURCE_META_KEYS.fileName]: 'public',
   [RESOURCE_META_KEYS.fileSize]: 'public',
@@ -157,6 +191,23 @@ export interface MetaKeyTypeMap {
   
   // Resource
   'resource.category': 'text';
+  'resource.contentType': 'text';
+  'resource.region': 'text';
+  'resource.industry': 'text';
+  'resource.sourceName': 'text';
+  'resource.sourceUrl': 'text';
+  'resource.sourcePublishedAt': 'text';
+  'resource.dataAsOf': 'text';
+  'resource.lastVerifiedAt': 'text';
+  'resource.reviewDueAt': 'text';
+  'resource.applicationStartAt': 'text';
+  'resource.applicationEndAt': 'text';
+  'resource.status': 'text';
+  'resource.externalUrl': 'text';
+  'resource.documentKind': 'text';
+  'resource.documentLanguage': 'text';
+  'resource.version': 'text';
+  'resource.reviewStatus': 'text';
   'resource.fileUrl': 'text';
   'resource.fileName': 'text';
   'resource.fileSize': 'number';

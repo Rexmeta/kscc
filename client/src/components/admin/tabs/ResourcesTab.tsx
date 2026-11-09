@@ -4,10 +4,10 @@ import { TabsContent } from '@/components/ui/tabs';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
 import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
-import { Edit, Trash2, Plus } from 'lucide-react';
+import { Archive, Edit, Trash2, Plus } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
 import { useAuth } from '@/hooks/useAuth';
-import { deletePost } from '@/lib/adminPostApi';
+import { archivePost, deletePost } from '@/lib/adminPostApi';
 import type { PostWithTranslations } from '@shared/schema';
 import { CreateResourceDialog } from '../forms/CreateResourceDialog';
 import { EditResourceForm } from '../forms/EditResourceForm';
@@ -110,6 +110,16 @@ export function ResourcesTab({ activeTab, createResourceDialogOpen, setCreateRes
               <p className="text-sm text-muted-foreground mb-2">{resource.translations?.[0]?.excerpt || '설명 없음'}</p>
               <div className="flex items-center space-x-4 text-xs text-muted-foreground">
                 <Badge variant="outline">{(resource.tags as string[])?.[0] || '기타'}</Badge>
+                <Badge variant={resource.meta?.find((meta) => meta.key === 'resource.reviewStatus')?.valueText === 'approved' ? 'secondary' : 'outline'}>
+                  {resource.meta?.find((meta) => meta.key === 'resource.reviewStatus')?.valueText === 'approved'
+                    ? '검토 완료'
+                    : resource.meta?.find((meta) => meta.key === 'resource.reviewStatus')?.valueText === 'changes_requested'
+                      ? '수정 요청'
+                      : '검토 대기'}
+                </Badge>
+                {resource.meta?.find((meta) => meta.key === 'resource.sourceName')?.valueText && (
+                  <span>출처: {resource.meta.find((meta) => meta.key === 'resource.sourceName')?.valueText}</span>
+                )}
               </div>
             </div>
             <div className="flex space-x-2">
@@ -118,6 +128,27 @@ export function ResourcesTab({ activeTab, createResourceDialogOpen, setCreateRes
                 postType="resource"
                 canPublish={canPublish}
               />
+                {canPublish && resource.status !== 'archived' && (
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    aria-label="자료 보관"
+                    title="자료 보관"
+                    onClick={async () => {
+                      if (!confirm('이 자료를 보관하시겠습니까? 보관된 자료는 공개 목록에서 제외됩니다.')) return;
+                      try {
+                        await archivePost(resource.id);
+                        toast({ title: '자료가 보관되었습니다' });
+                        invalidate();
+                      } catch {
+                        toast({ title: '자료 보관 실패', variant: 'destructive' });
+                      }
+                    }}
+                    data-testid={`button-archive-resource-${resource.id}`}
+                  >
+                    <Archive className="h-4 w-4" />
+                  </Button>
+                )}
               {canUpdate && <Button
                 size="sm"
                 variant="outline"

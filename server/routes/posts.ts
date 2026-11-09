@@ -76,6 +76,9 @@ const postQuerySchema = z.object({
   locale: z.enum(['ko', 'en', 'zh']).optional(),
   search: z.string().trim().max(100).optional(), // Search term for title/content/excerpt/slug
   category: z.string().trim().max(100).optional(),
+  resourceType: z.enum(["region", "industry", "guide", "policy", "document", "article"]).optional(),
+  region: z.string().trim().max(100).optional(),
+  industry: z.string().trim().max(100).optional(),
   upcoming: z.enum(['true', 'false']).optional(), // Filter for current and upcoming events
   includeUndated: z.enum(['true', 'false']).optional(), // Home can also show published events without a scheduled date
   compact: z.enum(['true', 'false']).optional(),
@@ -104,7 +107,22 @@ const postMetaPayloadSchema = z.object({
   valueNumber: z.number().nullable().optional(),
   valueBoolean: z.boolean().nullable().optional(),
   valueTimestamp: z.coerce.date().nullable().optional(),
-}).strict();
+}).strict().superRefine((data, context) => {
+  if (data.key !== "resource.sourceUrl" && data.key !== "resource.externalUrl") return;
+  const candidate = data.valueText ?? data.value;
+  if (typeof candidate !== "string" || candidate.length > 2048) {
+    context.addIssue({ code: "custom", message: "Resource links must be valid HTTP or HTTPS URLs" });
+    return;
+  }
+  try {
+    const url = new URL(candidate);
+    if (url.protocol !== "https:" && url.protocol !== "http:") {
+      context.addIssue({ code: "custom", message: "Resource links must use HTTP or HTTPS" });
+    }
+  } catch {
+    context.addIssue({ code: "custom", message: "Resource links must be valid HTTP or HTTPS URLs" });
+  }
+});
 
 const eventRegistrationRequestSchema = z.object({
   attendeeName: z.string().trim().min(1).max(200),
@@ -187,6 +205,9 @@ router.get("/", optionalAuthenticateToken, async (req: Request, res: Response) =
       locale: query.locale,
       search: query.search,
       category: query.category,
+      resourceType: query.resourceType,
+      region: query.region,
+      industry: query.industry,
       upcoming,
       includeUndated,
       compact: query.compact === 'true',
@@ -230,6 +251,21 @@ router.get("/resource/categories", optionalAuthenticateToken, async (req: Reques
     emitOperationalEvent("post.operation", "error", {
       correlationId: getCorrelationId(req),
       operation: "resource_categories",
+      errorType: error instanceof Error ? error.name : "UnknownError",
+    });
+    res.status(500).json({ message: "Internal server error" });
+  }
+});
+
+// GET /api/posts/resource/filter-options - Public filter values for the hub
+router.get("/resource/filter-options", async (_req: Request, res: Response) => {
+  try {
+    res.set("Cache-Control", "public, max-age=60");
+    res.json(await storage.getPublicResourceFilterOptions());
+  } catch (error) {
+    emitOperationalEvent("post.operation", "error", {
+      correlationId: getCorrelationId(_req),
+      operation: "resource_filter_options",
       errorType: error instanceof Error ? error.name : "UnknownError",
     });
     res.status(500).json({ message: "Internal server error" });
@@ -457,6 +493,18 @@ function getPostMetaValue(metaData: z.infer<typeof postMetaPayloadSchema>) {
   return values[0];
 }
 
+function isResourceReviewApproved(meta: Array<z.infer<typeof postMetaPayloadSchema>>): boolean {
+  const review = meta.find(({ key }) => key === "resource.reviewStatus");
+  return review ? getPostMetaValue(review) === "approved" : false;
+}
+
+async function isStoredResourceReviewApproved(postId: string, userId: string): Promise<boolean> {
+  const access = await storage.getPostAccessContext(userId, true);
+  const review = await storage.getPostMeta(postId, "resource.reviewStatus", access);
+  return review?.valueText === "approved" ||
+    (typeof review?.value === "string" && review.value === "approved");
+}
+
 const postCreateDataSchema = insertPostSchema.omit({ authorId: true }).extend({
   publishedAt: z.coerce.date().nullable().optional(),
   scheduledAt: z.coerce.date().nullable().optional(),
@@ -466,12 +514,14 @@ const postCreateDataSchema = insertPostSchema.omit({ authorId: true }).extend({
 const completePostCreateSchema = z.object({
   post: postCreateDataSchema,
   translation: insertPostTranslationSchema.omit({ postId: true }),
+  translations: z.array(insertPostTranslationSchema.omit({ postId: true })).max(2).optional(),
   meta: z.array(postMetaPayloadSchema),
 });
 
 const completePostUpdateSchema = z.object({
   post: postCreateDataSchema.partial().omit({ postType: true }).strict(),
   translation: insertPostTranslationSchema.omit({ postId: true }),
+  translations: z.array(insertPostTranslationSchema.omit({ postId: true })).max(2).optional(),
   meta: z.array(postMetaPayloadSchema),
 }).strict();
 
@@ -494,6 +544,10 @@ router.post("/", authenticateToken, async (req: Request, res: Response) => {
     if (!await requirePostPermission(req, res, postData.postType, "create")) return;
     if (postData.status === "published" &&
       !await requirePostPermission(req, res, postData.postType, "publish")) return;
+    if (postData.postType === "resource" && postData.status === "published" &&
+      !isResourceReviewApproved(completeCreate?.meta || [])) {
+      return res.status(409).json({ message: "자료 검토를 완료한 뒤 게시할 수 있습니다." });
+    }
     
     // Authorship is assigned by the authenticated actor and cannot be
     // selected by the request body.
@@ -519,6 +573,13 @@ router.post("/", authenticateToken, async (req: Request, res: Response) => {
         postId: post.id,
         ...completeCreate.translation,
       }, req.user!.id);
+      for (const translation of completeCreate.translations || []) {
+        if (translation.locale === completeCreate.translation.locale) continue;
+        await storage.upsertPostTranslation({
+          postId: post.id,
+          ...translation,
+        }, req.user!.id);
+      }
       for (const metaData of completeCreate.meta) {
         await storage.setPostMeta(post.id, metaData.key, getPostMetaValue(metaData));
       }
@@ -570,6 +631,10 @@ router.patch("/:id/status", authenticateToken, async (req: Request, res: Respons
     if (!await requirePostPermission(req, res, existingPost.postType, "publish")) return;
     if (existingPost.status === "archived") {
       return res.status(409).json({ message: "Archived posts cannot be published from the list" });
+    }
+    if (existingPost.postType === "resource" && status === "published" &&
+      !await isStoredResourceReviewApproved(id, req.user!.id)) {
+      return res.status(409).json({ message: "자료 검토를 완료한 뒤 게시할 수 있습니다." });
     }
 
     if (existingPost.status === status) {
@@ -628,6 +693,10 @@ router.patch("/:id", authenticateToken, async (req: Request, res: Response) => {
       const intendedStatus = updateData.status ?? existingPost.status;
       if (intendedStatus !== existingPost.status &&
         !await requirePostPermission(req, res, existingPost.postType, "publish")) return;
+      if (existingPost.postType === "resource" && intendedStatus === "published" &&
+        !isResourceReviewApproved(completeUpdate.meta)) {
+        return res.status(409).json({ message: "자료 검토를 완료한 뒤 게시할 수 있습니다." });
+      }
       if (intendedStatus !== existingPost.status) {
         updateData.publishedAt = intendedStatus === "published"
           ? updateData.publishedAt ?? existingPost.publishedAt ?? new Date()
@@ -647,6 +716,13 @@ router.patch("/:id", authenticateToken, async (req: Request, res: Response) => {
         })),
         req.user!.id,
       );
+      for (const translation of completeUpdate.translations || []) {
+        if (translation.locale === completeUpdate.translation.locale) continue;
+        await storage.upsertPostTranslation({
+          postId: id,
+          ...translation,
+        }, req.user!.id);
+      }
       if (!updatedPost) {
         return res.status(404).json({ message: "Post not found" });
       }
@@ -663,6 +739,10 @@ router.patch("/:id", authenticateToken, async (req: Request, res: Response) => {
     if (updateData.status !== undefined &&
       updateData.status !== existingPost.status &&
       !await requirePostPermission(req, res, existingPost.postType, "publish")) return;
+    if (existingPost.postType === "resource" && updateData.status === "published" &&
+      !await isStoredResourceReviewApproved(id, req.user!.id)) {
+      return res.status(409).json({ message: "자료 검토를 완료한 뒤 게시할 수 있습니다." });
+    }
     if (updateData.status !== undefined && updateData.status !== existingPost.status) {
       updateData.publishedAt = updateData.status === "published"
         ? updateData.publishedAt ?? existingPost.publishedAt ?? new Date()

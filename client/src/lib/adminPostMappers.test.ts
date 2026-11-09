@@ -55,6 +55,35 @@ test("resource mapper restores visibility and uploaded file from an existing pos
   assert.equal(formData.fileUrl, "/objects/uploads/resource-file");
 });
 
+test("resource CMS maps Chinese translations and review/source fields into the shared post model", () => {
+  const formData = resourceSchema.parse({
+    title: "충칭 자동차 시장 안내",
+    excerpt: "공식 출처 검토 초안",
+    titleZh: "重庆汽车市场指南",
+    excerptZh: "待核实的官方来源草稿",
+    contentZh: "核对原文后补充内容",
+    category: "reports",
+    contentType: "policy",
+    region: "충칭시",
+    industry: "자동차·모빌리티",
+    sourceName: "충칭시 정부",
+    sourceUrl: "https://www.cq.gov.cn/",
+    applicationStartAt: "2026-11-01",
+    applicationEndAt: "2026-11-30",
+    reviewStatus: "approved",
+    isPublished: false,
+  });
+  const mapped = mapResourceFormToPost(formData, "admin-id");
+
+  assert.equal(mapped.post.status, "draft");
+  assert.equal(mapped.chineseTranslation?.locale, "zh");
+  assert.equal(mapped.chineseTranslation?.title, "重庆汽车市场指南");
+  assert.equal(mapped.meta.find((item) => item.key === "resource.contentType")?.valueText, "policy");
+  assert.equal(mapped.meta.find((item) => item.key === "resource.sourceUrl")?.valueText, "https://www.cq.gov.cn/");
+  assert.equal(mapped.meta.find((item) => item.key === "resource.applicationEndAt")?.valueText, "2026-11-30");
+  assert.equal(mapped.meta.find((item) => item.key === "resource.reviewStatus")?.valueText, "approved");
+});
+
 function mapResourceToResourcePostForm(input: { visibility: "public" | "members" | "premium"; fileUrl: string }) {
   return {
     id: "post-id",

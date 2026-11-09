@@ -31,6 +31,7 @@ interface SeoProps {
   type?: "website" | "article";
   canonicalPath?: string;
   noIndex?: boolean;
+  alternateLanguages?: readonly SeoLanguage[];
   breadcrumbs?: SeoBreadcrumb[];
   jsonLd?: JsonLd;
 }
@@ -86,6 +87,7 @@ export function Seo({
   type = "website",
   canonicalPath,
   noIndex = false,
+  alternateLanguages = SEO_LANGUAGES,
   breadcrumbs = [],
   jsonLd,
 }: SeoProps) {
@@ -121,7 +123,7 @@ export function Seo({
     upsertLink("canonical", canonicalUrl);
 
     document.head.querySelectorAll('link[data-seo-alternate="true"]').forEach((element) => element.remove());
-    SEO_LANGUAGES.forEach((alternateLanguage) => {
+    alternateLanguages.forEach((alternateLanguage) => {
       const alternate = document.createElement("link");
       alternate.rel = "alternate";
       alternate.hreflang = alternateLanguage;
@@ -132,7 +134,7 @@ export function Seo({
     const xDefault = document.createElement("link");
     xDefault.rel = "alternate";
     xDefault.hreflang = "x-default";
-    xDefault.href = absoluteUrl(origin, localizedPath(pathname, "ko"));
+    xDefault.href = absoluteUrl(origin, localizedPath(pathname, alternateLanguages.includes("ko") ? "ko" : alternateLanguages[0] || "ko"));
     xDefault.setAttribute("data-seo-alternate", "true");
     document.head.appendChild(xDefault);
 
@@ -161,6 +163,7 @@ export function Seo({
     jsonLd,
     language,
     noIndex,
+    alternateLanguages,
     page,
     pathname,
     resolvedDescription,
@@ -176,7 +179,9 @@ export function RouteSeo() {
   const { language } = useLanguage();
   const pathname = normalizeSeoPathname(location.split("?")[0] || "/");
   const page = getSeoPageKey(pathname);
-  const isDetailPage = pathname.startsWith("/news/") || pathname.startsWith("/events/");
+  const isResourceTopic = ["/resources/regions", "/resources/industries", "/resources/trade", "/resources/support", "/resources/library"].includes(pathname);
+  const isDetailPage = pathname.startsWith("/news/") || pathname.startsWith("/events/") ||
+    (pathname.startsWith("/resources/") && !isResourceTopic);
   const noIndex =
     !page ||
     isNoIndexPath(pathname) ||

@@ -27,6 +27,10 @@ export function EditResourceForm({ resource, onSuccess }: { resource: PostWithTr
 
   const translation = resource.translations?.[0];
   const categoryMeta = resource.meta?.find((m) => m.key === 'resource.category');
+  const metaText = (key: string) => {
+    const item = resource.meta?.find((meta) => meta.key === key);
+    return item?.valueText || (typeof item?.value === 'string' ? item.value : '') || '';
+  };
   const fileUrlMeta = resource.meta?.find((m) => m.key === 'resource.fileUrl');
   const existingFileUrl: string = fileUrlMeta?.valueText ||
     (typeof fileUrlMeta?.value === 'string' ? fileUrlMeta.value : '') || '';
@@ -37,9 +41,29 @@ export function EditResourceForm({ resource, onSuccess }: { resource: PostWithTr
       title: translation?.title || '',
       excerpt: translation?.excerpt || '',
       content: translation?.content || '',
+      titleZh: resource.translations?.find((item) => item.locale === 'zh')?.title || '',
+      excerptZh: resource.translations?.find((item) => item.locale === 'zh')?.excerpt || '',
+      contentZh: resource.translations?.find((item) => item.locale === 'zh')?.content || '',
       category: categoryMeta?.valueText ||
         (typeof categoryMeta?.value === 'string' ? categoryMeta.value : '') ||
         (Array.isArray(resource.tags) ? resource.tags[0] : '') || '',
+      contentType: (metaText('resource.contentType') as ResourceFormValues['contentType']) || 'document',
+      region: metaText('resource.region'),
+      industry: metaText('resource.industry'),
+      sourceName: metaText('resource.sourceName'),
+      sourceUrl: metaText('resource.sourceUrl'),
+      sourcePublishedAt: metaText('resource.sourcePublishedAt'),
+      dataAsOf: metaText('resource.dataAsOf'),
+      lastVerifiedAt: metaText('resource.lastVerifiedAt'),
+      reviewDueAt: metaText('resource.reviewDueAt'),
+      applicationStartAt: metaText('resource.applicationStartAt'),
+      applicationEndAt: metaText('resource.applicationEndAt'),
+      resourceStatus: metaText('resource.status'),
+      reviewStatus: (metaText('resource.reviewStatus') as ResourceFormValues['reviewStatus']) || 'pending',
+      externalUrl: metaText('resource.externalUrl'),
+      documentKind: metaText('resource.documentKind'),
+      documentLanguage: metaText('resource.documentLanguage'),
+      version: metaText('resource.version'),
       tags: (resource.tags as string[]) || [],
       fileUrl: existingFileUrl,
       visibility: resource.visibility === 'members' || resource.visibility === 'premium' ? resource.visibility : 'public',
@@ -103,6 +127,58 @@ export function EditResourceForm({ resource, onSuccess }: { resource: PostWithTr
           </SelectContent>
         </Select>
         {errors.category && <p className="text-sm text-destructive mt-1">{errors.category.message}</p>}
+      </div>
+      <div className="rounded-lg border p-4 space-y-4">
+        <h3 className="font-semibold">정보센터 분류와 출처</h3>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <label className="form-label">콘텐츠 유형
+            <Select value={watch('contentType')} onValueChange={(value) => setValue('contentType', value as ResourceFormValues['contentType'])}>
+              <SelectTrigger><SelectValue /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="region">지역 소개</SelectItem>
+                <SelectItem value="industry">산업·시장 동향</SelectItem>
+                <SelectItem value="guide">무역·통관 가이드</SelectItem>
+                <SelectItem value="policy">지원사업·정책</SelectItem>
+                <SelectItem value="document">자료실 문서</SelectItem>
+                <SelectItem value="article">브리핑·분석</SelectItem>
+              </SelectContent>
+            </Select>
+          </label>
+          <label className="form-label">적용 지역<Input {...register('region')} /></label>
+          <label className="form-label">산업<Input {...register('industry')} /></label>
+          <label className="form-label">자료 상태<Input {...register('resourceStatus')} /></label>
+          <label className="form-label">검토 상태
+            <Select value={watch('reviewStatus')} onValueChange={(value) => setValue('reviewStatus', value as ResourceFormValues['reviewStatus'])}>
+              <SelectTrigger><SelectValue /></SelectTrigger>
+              <SelectContent>
+                <SelectItem value="pending">검토 대기</SelectItem>
+                <SelectItem value="approved">검토 완료</SelectItem>
+                <SelectItem value="changes_requested">수정 요청</SelectItem>
+              </SelectContent>
+            </Select>
+          </label>
+          <label className="form-label">출처 기관<Input {...register('sourceName')} /></label>
+          <label className="form-label">출처 URL<Input type="url" {...register('sourceUrl')} /></label>
+          <label className="form-label">외부 원문 또는 자료 URL<Input type="url" {...register('externalUrl')} /></label>
+          <label className="form-label">원문 게시일<Input type="date" {...register('sourcePublishedAt')} /></label>
+          <label className="form-label">자료 기준일<Input type="date" {...register('dataAsOf')} /></label>
+          <label className="form-label">마지막 검토일<Input type="date" {...register('lastVerifiedAt')} /></label>
+          <label className="form-label">다음 검토 예정일<Input type="date" {...register('reviewDueAt')} /></label>
+          <label className="form-label">신청 시작일<Input type="date" {...register('applicationStartAt')} /></label>
+          <label className="form-label">신청 마감일<Input type="date" {...register('applicationEndAt')} /></label>
+          <label className="form-label">문서 유형<Input {...register('documentKind')} /></label>
+          <label className="form-label">문서 언어<Input {...register('documentLanguage')} /></label>
+          <label className="form-label">버전<Input {...register('version')} /></label>
+        </div>
+      </div>
+      <div className="rounded-lg border p-4 space-y-4">
+        <h3 className="font-semibold">중국어 번역</h3>
+        <label className="form-label">중국어 제목<Input {...register('titleZh')} /></label>
+        <label className="form-label">중국어 요약<Textarea {...register('excerptZh')} /></label>
+        <div>
+          <label className="form-label">중국어 상세 내용</label>
+          <RichTextEditor value={watch('contentZh') || ''} onChange={(value) => setValue('contentZh', value)} />
+        </div>
       </div>
       <div>
         <label className="form-label">첨부파일</label>

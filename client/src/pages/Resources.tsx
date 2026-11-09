@@ -1,594 +1,264 @@
-import { useState } from 'react';
-import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
-import { Link, useLocation } from 'wouter';
-import { Card, CardContent } from '@/components/ui/card';
-import { Button } from '@/components/ui/button';
-import { Badge } from '@/components/ui/badge';
-import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from '@/components/ui/dialog';
-import { FileText, Download, Lock, File, Presentation, BookOpen, Filter, RefreshCw, Plus, Eye, Calendar, Edit, Trash2 } from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
+import { useLocation } from 'wouter';
+import type { PostMeta, PostWithTranslations } from '@shared/schema';
+import ResourceHubView, {
+  type ResourcePost,
+  type ResourceTopic,
+} from '@/components/resources/ResourceHubView';
+import { Seo } from '@/components/Seo';
 import { useAuth } from '@/hooks/useAuth';
-import { apiRequest } from '@/lib/queryClient';
-import { useToast } from '@/hooks/use-toast';
 import { useLanguage } from '@/contexts/LanguageContext';
-import { queryKeys } from '@/lib/queryClient';
-import { fetchJson } from '@/lib/queryClient';
-import { QueryState } from '@/components/QueryState';
-import { PagePagination } from '@/components/PagePagination';
-import { formatLocalizedDate } from '@/lib/i18n';
-import { t } from '@/lib/i18n';
-import type { PostWithTranslations, PostMeta } from '@shared/schema';
-import { deletePost } from '@/lib/adminPostApi';
+import { useToast } from '@/hooks/use-toast';
+import { fetchJson, queryKeys } from '@/lib/queryClient';
+import { getApplicationStatus } from '@shared/resourceCenter';
 
-const categoryIcons = {
-  reports: FileText,
-  forms: File,
-  presentations: Presentation,
-  guides: BookOpen,
+const TOPIC_PATHS: Record<Exclude<ResourceTopic, 'all'>, string> = {
+  regions: 'regions',
+  industries: 'industries',
+  trade: 'trade',
+  support: 'support',
+  library: 'library',
 };
-
-const resourceCategoryCards = [
-  { key: 'reports', title: 'resources.categories.reports', icon: FileText, cardClass: 'from-primary/5 to-primary/10 border-primary/20', iconClass: 'bg-primary/10', textClass: 'text-primary' },
-  { key: 'forms', title: 'resources.categories.forms', icon: File, cardClass: 'from-secondary/5 to-secondary/10 border-secondary/20', iconClass: 'bg-secondary/10', textClass: 'text-secondary' },
-  { key: 'presentations', title: 'resources.categories.presentations', icon: Presentation, cardClass: 'from-accent/5 to-accent/10 border-accent/20', iconClass: 'bg-accent/10', textClass: 'text-accent' },
-  { key: 'guides', title: 'resources.categories.guides', icon: BookOpen, cardClass: 'from-foreground/5 to-foreground/10 border-foreground/20', iconClass: 'bg-foreground/10', textClass: 'text-foreground' },
-] as const;
-
-const getCategoryIcon = (category: string) => {
-  return categoryIcons[category as keyof typeof categoryIcons] || FileText;
+const PATH_TOPICS = Object.fromEntries(
+  Object.entries(TOPIC_PATHS).map(([topic, path]) => [path, topic]),
+) as Record<string, Exclude<ResourceTopic, 'all'>>;
+const TOPIC_TYPES: Record<Exclude<ResourceTopic, 'all'>, string[]> = {
+  regions: ['region'],
+  industries: ['industry', 'article'],
+  trade: ['guide'],
+  support: ['policy'],
+  library: ['document'],
 };
+const PAGE_SIZE = 12;
 
-// Helper to get meta value by key
-const getMetaValue = (meta: PostMeta[], key: string): any => {
-  const metaItem = meta.find(m => m.key === key);
-  if (!metaItem) return null;
-  
-  // Return the appropriate value based on what's set
-  if (metaItem.valueText !== null) return metaItem.valueText;
-  if (metaItem.valueNumber !== null) return metaItem.valueNumber;
-  if (metaItem.valueBoolean !== null) return metaItem.valueBoolean;
-  if (metaItem.valueTimestamp !== null) return metaItem.valueTimestamp;
-  if (metaItem.value !== null) return metaItem.value;
-  return null;
-};
+function metaValue(meta: PostMeta[] | undefined, key: string): string | null {
+  const item = meta?.find((value) => value.key === key);
+  const value = item?.valueText ?? item?.value;
+  return typeof value === 'string' ? value : null;
+}
 
-// Helper to get translation for current locale with fallback
-const getTranslation = (post: PostWithTranslations, locale: string) => {
-  if (!post.translations || post.translations.length === 0) {
-    return { title: post.slug, content: '', excerpt: '' };
-  }
-  return post.translations.find(t => t.locale === locale) || post.translations[0];
-};
+function resourceStatus(post: PostWithTranslations, language: string): string | null {
+  const existing = metaValue(post.meta, 'resource.status');
+  const startAt = metaValue(post.meta, 'resource.applicationStartAt');
+  const endAt = metaValue(post.meta, 'resource.applicationEndAt');
+  const status = getApplicationStatus(startAt, endAt);
+  if (status === 'undated') return existing;
+  if (status === 'unknown') return language === 'zh' ? '待核实' : language === 'en' ? 'Needs verification' : '확인 필요';
+  if (status === 'closed') return language === 'zh' ? '已截止' : language === 'en' ? 'Closed' : '마감';
+  if (status === 'upcoming') return language === 'zh' ? '即将开始' : language === 'en' ? 'Upcoming' : '접수 예정';
+  return language === 'zh' ? '申请中' : language === 'en' ? 'Open' : '접수 중';
+}
+
+function toResourcePost(post: PostWithTranslations, language: string): ResourcePost {
+  const translation = post.translations?.find((item) => item.locale === language)
+    || post.translations?.find((item) => item.locale === post.primaryLocale)
+    || post.translations?.[0];
+  return {
+    id: post.id,
+    slug: post.slug,
+    title: translation?.title || post.slug,
+    excerpt: translation?.excerpt,
+    content: translation?.content
+      ?.replace(/<br\s*\/?>/gi, '\n')
+      .replace(/<\/(?:p|li|h[1-6])\s*>/gi, '\n')
+      .replace(/<[^>]*>/g, ' ')
+      .replace(/[ \t]+\n/g, '\n')
+      .trim(),
+    contentType: metaValue(post.meta, 'resource.contentType') || metaValue(post.meta, 'resource.category'),
+    region: metaValue(post.meta, 'resource.region'),
+    industry: metaValue(post.meta, 'resource.industry'),
+    tags: Array.isArray(post.tags) ? post.tags.filter((tag): tag is string => typeof tag === 'string') : [],
+    publishedAt: post.publishedAt?.toString() || null,
+    sourceName: metaValue(post.meta, 'resource.sourceName'),
+    sourceUrl: metaValue(post.meta, 'resource.sourceUrl'),
+    sourcePublishedAt: metaValue(post.meta, 'resource.sourcePublishedAt'),
+    dataAsOf: metaValue(post.meta, 'resource.dataAsOf'),
+    lastVerifiedAt: metaValue(post.meta, 'resource.lastVerifiedAt'),
+    applicationStartAt: metaValue(post.meta, 'resource.applicationStartAt'),
+    applicationEndAt: metaValue(post.meta, 'resource.applicationEndAt'),
+    resourceStatus: resourceStatus(post, language),
+    externalUrl: metaValue(post.meta, 'resource.externalUrl'),
+    fileUrl: metaValue(post.meta, 'resource.fileUrl'),
+    visibility: post.visibility,
+  };
+}
 
 export default function ResourcesPage() {
-  const [page, setPage] = useState(1);
-  const [categoryInput, setCategoryInput] = useState('');
-  const [category, setCategory] = useState('');
-  const [selectedResource, setSelectedResource] = useState<PostWithTranslations | null>(null);
-  const [, navigate] = useLocation();
+  const [location, setLocation] = useLocation();
   const { isAuthenticated, isAdmin } = useAuth();
-  const { toast } = useToast();
   const { language } = useLanguage();
-  const queryClient = useQueryClient();
+  const { toast } = useToast();
+  const [search, setSearch] = useState('');
+  const [region, setRegion] = useState('');
+  const [industry, setIndustry] = useState('');
+  const [type, setType] = useState('');
+  const [page, setPage] = useState(1);
 
-  const { data: categoryData, isError: categoryError, refetch: refetchCategories } = useQuery<{ categories: Record<string, number> }>({
-    queryKey: ['/api/posts/resource/categories', isAuthenticated ? 'authenticated' : 'public'],
-    queryFn: async ({ signal }) => {
-       return fetchJson('/api/posts/resource/categories', { signal });
-    },
-    staleTime: 5 * 60 * 1000,
+  const pathname = location.split('?')[0].replace(/\/+$/, '') || '/resources';
+  let segment = '';
+  if (pathname.startsWith('/resources/')) {
+    try {
+      segment = decodeURIComponent(pathname.slice('/resources/'.length));
+    } catch {
+      segment = '';
+    }
+  }
+  const topic = PATH_TOPICS[segment];
+  const isDetail = Boolean(segment && !topic);
+  const activeTopic: ResourceTopic = topic || 'all';
+  const mode = isDetail ? 'detail' : topic ? 'list' : 'home';
+  const topicTypes = topic ? TOPIC_TYPES[topic] : [];
+  const selectedType = type || (topicTypes.length === 1 ? topicTypes[0] : '');
+
+  useEffect(() => {
+    setPage(1);
+    setRegion('');
+    setIndustry('');
+    setType('');
+  }, [pathname]);
+
+  const listParams = useMemo(() => {
+    const params = new URLSearchParams({
+      postType: 'resource',
+      status: 'published',
+      limit: String(PAGE_SIZE),
+      offset: String((page - 1) * PAGE_SIZE),
+      locale: language,
+      compact: 'true',
+    });
+    if (search.trim()) params.set('search', search.trim());
+    if (region) params.set('region', region);
+    if (industry) params.set('industry', industry);
+    if (selectedType) params.set('resourceType', selectedType);
+    return params.toString();
+  }, [industry, language, page, region, search, selectedType]);
+
+  const listQuery = useQuery({
+    queryKey: queryKeys.posts.list({ resourceHub: listParams }),
+    queryFn: ({ signal }) => fetchJson<{ posts: PostWithTranslations[]; total: number }>(
+      `/api/posts?${listParams}`,
+      { signal },
+    ),
+    enabled: !isDetail,
+    staleTime: 60_000,
   });
 
-  const { data, isLoading, isError, refetch } = useQuery({
-    queryKey: queryKeys.posts.list({ postType: 'resource', page, category, language, limit: 20 }),
-    queryFn: async ({ signal }) => {
-      const params = new URLSearchParams({
-        postType: 'resource',
-        status: 'published',
-        limit: '20',
-        offset: ((page - 1) * 20).toString(),
-        ...(category && { tags: category }), // Use tags for category filtering
-        locale: language,
-        compact: 'true',
-      });
-      
-       return fetchJson<{ posts: PostWithTranslations[]; total: number }>(`/api/posts?${params}`, { signal });
-    },
-    staleTime: 2 * 60 * 1000,
+  const filterOptionsQuery = useQuery({
+    queryKey: ['/api/posts/resource/filter-options'],
+    queryFn: ({ signal }) => fetchJson<{ regions: string[]; industries: string[]; types: string[] }>(
+      '/api/posts/resource/filter-options',
+      { signal },
+    ),
+    enabled: !isDetail,
+    staleTime: 5 * 60_000,
   });
 
-  const { data: resourceDetail } = useQuery<PostWithTranslations>({
-    queryKey: queryKeys.posts.detail(selectedResource?.id || '', language),
-    queryFn: async ({ signal }) => {
-      return fetchJson<PostWithTranslations>(`/api/posts/${selectedResource!.id}?locale=${language}`, { signal });
-    },
-    enabled: !!selectedResource?.id,
-    staleTime: 5 * 60 * 1000,
+  const detailQuery = useQuery({
+    queryKey: ['/api/posts/slug', segment, language],
+    queryFn: ({ signal }) => fetchJson<PostWithTranslations>(
+      `/api/posts/slug/${encodeURIComponent(segment)}?locale=${language}`,
+      { signal },
+    ),
+    enabled: isDetail,
+    staleTime: 60_000,
   });
-  const resourceForDialog = resourceDetail || selectedResource;
 
-  const deleteMutation = useMutation({
-    mutationFn: (resourceId: string) => deletePost(resourceId),
-    onSuccess: () => {
+  const listPosts = (listQuery.data?.posts || []).map((post) => toResourcePost(post, language));
+  const detailPost = detailQuery.data ? toResourcePost(detailQuery.data, language) : null;
+  const posts = isDetail ? (detailPost ? [detailPost] : []) : listPosts;
+
+  const handleTopicChange = (nextTopic: ResourceTopic) => {
+    setPage(1);
+    setSearch('');
+    setRegion('');
+    setIndustry('');
+    setType('');
+    setLocation(nextTopic === 'all' ? '/resources' : `/resources/${TOPIC_PATHS[nextTopic]}`);
+  };
+
+  const handleOpenPost = (post: ResourcePost) => {
+    setLocation(`/resources/${encodeURIComponent(post.slug)}`);
+  };
+
+  const handleDownload = async (post: ResourcePost) => {
+    const allowed = post.visibility === 'public'
+      || (post.visibility === 'members' && isAuthenticated)
+      || (post.visibility === 'premium' && isAdmin);
+    if (!allowed) {
       toast({
-        title: "삭제 완료",
-        description: "자료가 성공적으로 삭제되었습니다.",
+        title: language === 'en' ? 'Sign-in required' : language === 'zh' ? '需要登录' : '로그인이 필요합니다',
+        description: language === 'en'
+          ? 'This file is available to eligible members.'
+          : language === 'zh' ? '此文件仅对符合条件的会员开放。' : '해당 파일은 권한이 있는 회원만 이용할 수 있습니다.',
+        variant: 'destructive',
       });
-      // Invalidate all posts-related queries
-      queryClient.invalidateQueries({
-        predicate: (query) => {
-          const key = query.queryKey[0];
-          return key === '/api/posts' || key === '/api/posts/resource/categories';
-        },
-      });
-      setSelectedResource(null);
-    },
-    onError: (error: Error) => {
-      toast({
-        title: "삭제 실패",
-        description: error.message,
-        variant: "destructive",
-      });
-    },
-  });
-
-  const downloadMutation = useMutation({
-    mutationFn: async (resource: PostWithTranslations) => {
-      const fileUrl = getMetaValue(resource.meta || [], 'resource.fileUrl');
-      const fileName = getMetaValue(resource.meta || [], 'resource.fileName') || 'download';
-      
-      if (!fileUrl) {
-        throw new Error('File URL not found');
-      }
-      
-      // Increment download count
-      if (isAuthenticated) {
-        await apiRequest('POST', `/api/posts/${resource.id}/meta/increment`, {
-            key: 'resource.downloadCount',
-            amount: 1
-        });
-      }
-      
-      // Download the file
-      const response = await fetch(fileUrl);
-      if (!response.ok) {
-        throw new Error('Download failed');
-      }
-      
+      return;
+    }
+    if (!post.fileUrl) return;
+    try {
+      const response = await fetch(post.fileUrl, { credentials: 'include' });
+      if (!response.ok) throw new Error('download_failed');
       const blob = await response.blob();
-      const url = window.URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = fileName || 'download';
-      document.body.appendChild(a);
-      a.click();
-      
-      window.URL.revokeObjectURL(url);
-      document.body.removeChild(a);
-      
-      return { success: true };
-    },
-    onSuccess: () => {
+      const objectUrl = URL.createObjectURL(blob);
+      const anchor = document.createElement('a');
+      anchor.href = objectUrl;
+      anchor.download = post.title;
+      document.body.appendChild(anchor);
+      anchor.click();
+      anchor.remove();
+      URL.revokeObjectURL(objectUrl);
+    } catch {
       toast({
-        title: "다운로드 완료",
-        description: "파일 다운로드가 완료되었습니다.",
+        title: language === 'en' ? 'Download failed' : language === 'zh' ? '下载失败' : '다운로드 실패',
+        description: language === 'en' ? 'Check your access and try again.' : language === 'zh' ? '请确认访问权限后重试。' : '접근 권한을 확인하고 다시 시도해 주세요.',
+        variant: 'destructive',
       });
-      refetch(); // Refresh to update download count
-    },
-    onError: (error) => {
-      toast({
-        title: "다운로드 실패",
-        description: "파일을 다운로드할 수 없습니다. 권한을 확인해주세요.",
-        variant: "destructive",
-      });
-    },
-  });
-
-  const resources = data?.posts || [];
-  const total = data?.total || 0;
-  const totalPages = Math.ceil(total / 20);
-
-  const handleFilter = () => {
-    setPage(1);
-    setCategory(categoryInput);
-  };
-
-  const handleReset = () => {
-    setCategoryInput('');
-    setCategory('');
-    setPage(1);
-  };
-
-  const handleEdit = (resourceId: string) => {
-    navigate(`/admin?tab=resources&edit=${resourceId}`);
-    setSelectedResource(null);
-  };
-
-  const handleDelete = (resourceId: string) => {
-    if (confirm('정말로 이 자료를 삭제하시겠습니까?')) {
-      deleteMutation.mutate(resourceId);
     }
   };
 
-  const handleDownload = (resource: PostWithTranslations, e: React.MouseEvent) => {
-    e.stopPropagation();
-    downloadMutation.mutate(resource);
-  };
-  
-  const handleViewDetails = (resource: PostWithTranslations) => {
-    setSelectedResource(resource);
-  };
-
-  const getAccessBadge = (accessLevel: string) => {
-    switch (accessLevel) {
-      case 'public':
-        return <Badge variant="secondary" className="badge-primary">{t('resources.access.public')}</Badge>;
-      case 'members':
-        return <Badge variant="secondary" className="badge-accent">{t('resources.access.members')}</Badge>;
-      case 'premium':
-        return <Badge variant="secondary" className="badge-secondary">{t('resources.access.premium')}</Badge>;
-      default:
-        return <Badge variant="secondary">{accessLevel}</Badge>;
-    }
-  };
-
-  const getResourceAccessLevel = (resource: PostWithTranslations) =>
-    resource.visibility || getMetaValue(resource.meta || [], 'resource.accessLevel') || 'unknown';
-
-  const canAccess = (resource: PostWithTranslations) => {
-    const accessLevel = getResourceAccessLevel(resource);
-    if (accessLevel === 'public') return true;
-    if (accessLevel === 'members' && isAuthenticated) return true;
-    if (accessLevel === 'premium' && isAdmin) return true;
-    return false;
-  };
+  const pageTitle = detailPost?.title;
+  const pageDescription = detailPost?.excerpt || undefined;
+  const detailLocales = detailQuery.data?.translations?.map((translation) => translation.locale as 'ko' | 'en' | 'zh');
 
   return (
-    <div className="min-h-screen bg-background dark:bg-background">
-      {/* Header */}
-       <section className="page-banner bg-muted dark:bg-muted">
-        <div className="container">
-          <div className="text-center">
-             <h1 className="mb-2 text-2xl font-bold text-foreground dark:text-foreground sm:mb-4 sm:text-4xl">{t('resources.title')}</h1>
-             <p className="text-sm text-muted-foreground dark:text-muted-foreground sm:text-lg">Resource Center / 资料中心</p>
-          </div>
-        </div>
-      </section>
-
-      {/* Resource Categories */}
-       <section className="bg-background py-12 dark:bg-background sm:py-16">
-        <div className="container">
-           <div className="mb-8 grid grid-cols-2 gap-3 sm:mb-12 sm:gap-6 md:grid-cols-4">
-            {resourceCategoryCards.map(({ key, title, icon: Icon, cardClass, iconClass, textClass }) => {
-              const count = categoryData?.categories?.[key] || 0;
-              return (
-                 <Card key={key} className={`card-hover bg-gradient-to-br p-4 sm:p-6 ${cardClass}`}>
-                  <div className={`mb-4 flex h-12 w-12 items-center justify-center rounded-lg ${iconClass}`}>
-                    <Icon className={`h-6 w-6 ${textClass}`} />
-                  </div>
-                  <h3 className="mb-2 text-xl font-bold">{t(title)}</h3>
-                  <p className="text-sm text-muted-foreground mb-4">현재 등록된 자료</p>
-                  <div className="flex items-center justify-between">
-                    <span className="text-2xl font-bold">{count}</span>
-                    <span className="text-sm">자료</span>
-                  </div>
-                </Card>
-              );
-            })}
-          </div>
-
-          {/* Filter */}
-           <div className="mb-4 flex flex-col items-start justify-between gap-3 sm:flex-row sm:items-center">
-             <h2 className="text-xl font-semibold sm:text-2xl">자료 목록</h2>
-            {isAdmin && (
-              <Button asChild data-testid="button-upload-resource">
-                <Link href="/admin?tab=resources">
-                  <Plus className="h-4 w-4 mr-2" />
-                  자료 업로드
-                </Link>
-              </Button>
-            )}
-          </div>
-            <Card className="mb-6 page-filter-card sm:mb-8">
-             <div className="flex flex-col items-stretch gap-2 sm:flex-row sm:items-end sm:gap-4">
-               <div className="w-full sm:w-auto">
-                 <label className="form-label page-filter-label">카테고리</label>
-                <Select value={categoryInput || "all"} onValueChange={(value) => setCategoryInput(value === "all" ? "" : value)}>
-                    <SelectTrigger className="page-filter-control w-full sm:w-48" data-testid="select-category">
-                    <SelectValue placeholder="전체 카테고리" />
-                  </SelectTrigger>
-                  <SelectContent>
-                    <SelectItem value="all">{t('common.all')}</SelectItem>
-                    <SelectItem value="reports">{t('resources.categories.reports')}</SelectItem>
-                    <SelectItem value="forms">{t('resources.categories.forms')}</SelectItem>
-                    <SelectItem value="presentations">{t('resources.categories.presentations')}</SelectItem>
-                    <SelectItem value="guides">{t('resources.categories.guides')}</SelectItem>
-                  </SelectContent>
-                </Select>
-              </div>
-               <div className="flex w-full gap-2 sm:w-auto">
-                 <Button className="page-filter-control flex-1 px-3 sm:flex-none" onClick={handleFilter} data-testid="button-filter">
-                  <Filter className="h-4 w-4" />
-                  필터
-                </Button>
-                  <Button className="page-filter-control flex-1 px-3 sm:flex-none" variant="outline" onClick={handleReset} data-testid="button-reset">
-                  <RefreshCw className="h-4 w-4" />
-                  초기화
-                </Button>
-              </div>
-            </div>
-          </Card>
-
-          {/* Resources List */}
-          <Card className="overflow-hidden">
-               <div className="border-b bg-muted px-4 py-4 sm:px-6">
-              <h3 className="text-lg font-bold text-foreground">자료 목록</h3>
-            </div>
-            
-            <div className="divide-y divide-border">
-              <QueryState
-                isLoading={isLoading}
-                isError={isError}
-                onRetry={() => refetch()}
-                empty={resources.length === 0}
-                emptyMessage={t('common.empty')}
-              >
-                {resources.map((resource: PostWithTranslations) => {
-                  const translation = getTranslation(resource, language);
-                   const categoryValue = getMetaValue(resource.meta || [], 'resource.category') || 'uncategorized';
-                   const fileType = getMetaValue(resource.meta || [], 'resource.fileType');
-                   const fileSize = getMetaValue(resource.meta || [], 'resource.fileSize');
-                   const accessLevel = getResourceAccessLevel(resource);
-                  const IconComponent = getCategoryIcon(categoryValue);
-                  const accessible = canAccess(resource);
-                  
-                  return (
-                     <div key={resource.id} className="px-4 py-4 transition-all hover:bg-muted sm:px-6">
-                       <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
-                        <div 
-                           className="flex min-w-0 flex-1 cursor-pointer items-start space-x-3 sm:items-center sm:space-x-4"
-                          onClick={() => handleViewDetails(resource)}
-                        >
-                          <div className="flex h-12 w-12 flex-shrink-0 items-center justify-center rounded-lg bg-accent/10">
-                            {accessible ? (
-                              <IconComponent className="h-6 w-6 text-accent" />
-                            ) : (
-                              <Lock className="h-6 w-6 text-muted-foreground" />
-                            )}
-                          </div>
-                           <div className="min-w-0 flex-1">
-                            <h4 className="font-semibold text-foreground mb-1" data-testid={`resource-title-${resource.id}`}>
-                              {translation?.title || resource.slug}
-                            </h4>
-                             <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-sm text-muted-foreground">
-                              <span className="flex items-center space-x-1">
-                                <File className="h-4 w-4" />
-                                <span>{formatLocalizedDate(resource.createdAt, language)}</span>
-                              </span>
-                               <span>
-                                 {fileType ? String(fileType).toUpperCase() : '파일 형식 정보 없음'}
-                                 {' · '}
-                                 {typeof fileSize === 'number' ? `${Math.round(fileSize / 1024)}KB` : '크기 정보 없음'}
-                               </span>
-                              {getAccessBadge(accessLevel)}
-                            </div>
-                          </div>
-                        </div>
-                         <div className="ml-0 flex w-full gap-2 sm:ml-4 sm:w-auto">
-                             <Button
-                               className="flex-1 sm:flex-none"
-                            variant="outline"
-                            size="sm"
-                            onClick={() => handleViewDetails(resource)}
-                            data-testid={`button-view-${resource.id}`}
-                          >
-                            <Eye className="h-4 w-4" />
-                            <span className="hidden sm:inline ml-2">상세보기</span>
-                          </Button>
-                          {accessible ? (
-                             <Button
-                               className="flex-1 sm:flex-none"
-                              size="sm"
-                              onClick={(e) => handleDownload(resource, e)}
-                              disabled={downloadMutation.isPending}
-                              data-testid={`button-download-${resource.id}`}
-                            >
-                              <Download className="h-4 w-4" />
-                              <span className="hidden sm:inline ml-2">{t('common.download')}</span>
-                            </Button>
-                          ) : (
-                             <Button
-                               className="flex-1 sm:flex-none"
-                              size="sm"
-                              variant="outline"
-                              disabled
-                              data-testid={`button-login-required-${resource.id}`}
-                            >
-                              <Lock className="h-4 w-4" />
-                              <span className="hidden sm:inline ml-2">{t('resources.loginRequired')}</span>
-                            </Button>
-                          )}
-                        </div>
-                      </div>
-                    </div>
-                  );
-                })}
-              </QueryState>
-            </div>
-          </Card>
-
-          {/* Pagination */}
-          <PagePagination page={page} totalPages={totalPages} onPageChange={setPage} />
-
-          {/* Member-Only Notice */}
-          {!isAuthenticated && (
-             <Card className="mt-8 border-primary/20 bg-primary/5 p-4 sm:p-6">
-              <div className="flex items-start gap-4">
-                <div className="flex h-12 w-12 flex-shrink-0 items-center justify-center rounded-lg bg-primary/10">
-                  <Lock className="h-6 w-6 text-primary" />
-                </div>
-                <div>
-                  <h4 className="font-bold text-foreground mb-2">회원 전용 자료</h4>
-                  <p className="text-sm text-muted-foreground mb-3">
-                    더 많은 심화 자료, 정책 브리핑, 입찰 공고는 로그인 후 이용하실 수 있습니다.
-                  </p>
-                  <Button asChild data-testid="button-login-redirect">
-                    <Link href="/login">로그인하기</Link>
-                  </Button>
-                </div>
-              </div>
-            </Card>
-          )}
-        </div>
-      </section>
-
-      {/* Resource Detail Dialog */}
-      <Dialog open={!!selectedResource} onOpenChange={(open) => !open && setSelectedResource(null)}>
-       <DialogContent className="w-[calc(100%-1rem)] max-w-2xl max-h-[85vh] overflow-y-auto p-4 sm:w-full sm:p-6">
-          <DialogHeader>
-             <DialogTitle className="text-xl sm:text-2xl">
-              {resourceForDialog && getTranslation(resourceForDialog, language)?.title}
-            </DialogTitle>
-          </DialogHeader>
-          
-          {resourceForDialog && (
-            <div className="space-y-6">
-              {/* File Info */}
-               <Card className="bg-muted/50 p-3 sm:p-4">
-                 <div className="grid gap-4 sm:grid-cols-2">
-                  <div>
-                    <p className="text-sm text-muted-foreground mb-1">파일 형식</p>
-                    <Badge variant="secondary">
-                        {getMetaValue(resourceForDialog.meta || [], 'resource.fileType')
-                          ? String(getMetaValue(resourceForDialog.meta || [], 'resource.fileType')).toUpperCase()
-                          : '정보 없음'}
-                    </Badge>
-                  </div>
-                  <div>
-                    <p className="text-sm text-muted-foreground mb-1">파일 크기</p>
-                    <p className="font-medium">
-                      {typeof getMetaValue(resourceForDialog.meta || [], 'resource.fileSize') === 'number'
-                        ? `${Math.round(getMetaValue(resourceForDialog.meta || [], 'resource.fileSize') / 1024)} KB`
-                        : '정보 없음'}
-                    </p>
-                  </div>
-                  <div>
-                    <p className="text-sm text-muted-foreground mb-1">카테고리</p>
-                    <Badge variant="outline">
-                      {(() => {
-                        const cat = getMetaValue(resourceForDialog.meta || [], 'resource.category') || 'uncategorized';
-                        if (cat === 'reports') return '보고서';
-                        if (cat === 'forms') return '양식';
-                        if (cat === 'presentations') return '발표자료';
-                        if (cat === 'guides') return '가이드북';
-                        return cat === 'uncategorized' ? '미분류' : cat;
-                      })()}
-                    </Badge>
-                  </div>
-                  <div>
-                    <p className="text-sm text-muted-foreground mb-1">접근 권한</p>
-                    {getAccessBadge(getResourceAccessLevel(resourceForDialog))}
-                  </div>
-                </div>
-              </Card>
-
-              {/* Description */}
-              {getTranslation(resourceForDialog, language)?.content && (
-                <div>
-                  <h4 className="font-semibold mb-2 flex items-center gap-2">
-                    <FileText className="h-4 w-4" />
-                    설명
-                  </h4>
-                  <div 
-                    className="prose prose-sm dark:prose-invert max-w-none text-sm text-muted-foreground"
-                    dangerouslySetInnerHTML={{ __html: getTranslation(resourceForDialog, language)?.content || '' }}
-                  />
-                </div>
-              )}
-
-              {/* Metadata */}
-               <div className="grid gap-4 border-t pt-4 sm:grid-cols-2">
-                <div className="flex items-center gap-2 text-sm">
-                  <Calendar className="h-4 w-4 text-muted-foreground" />
-                  <div>
-                    <p className="text-xs text-muted-foreground">등록일</p>
-                    <p className="font-medium">
-                      {formatLocalizedDate(resourceForDialog.createdAt, language, {
-                        year: 'numeric',
-                        month: 'long',
-                        day: 'numeric'
-                      })}
-                    </p>
-                  </div>
-                </div>
-                <div className="flex items-center gap-2 text-sm">
-                  <Download className="h-4 w-4 text-muted-foreground" />
-                  <div>
-                    <p className="text-xs text-muted-foreground">다운로드</p>
-                    <p className="font-medium">
-                      {getMetaValue(resourceForDialog.meta || [], 'resource.downloadCount') || 0}회
-                    </p>
-                  </div>
-                </div>
-              </div>
-
-              {/* Actions */}
-              <div className="space-y-3 pt-4 border-t">
-                 <div className="flex flex-col-reverse gap-2 sm:flex-row">
-                  {canAccess(resourceForDialog) ? (
-                    <Button
-                      className="flex-1"
-                      onClick={(e) => handleDownload(resourceForDialog, e)}
-                      disabled={downloadMutation.isPending}
-                      data-testid="button-download-dialog"
-                    >
-                      <Download className="h-4 w-4 mr-2" />
-                      {downloadMutation.isPending ? '다운로드 중...' : '다운로드'}
-                    </Button>
-                  ) : (
-                    <Button className="flex-1" disabled>
-                      <Lock className="h-4 w-4 mr-2" />
-                      접근 권한 없음
-                    </Button>
-                  )}
-                  <Button
-                    variant="outline"
-                    onClick={() => setSelectedResource(null)}
-                    data-testid="button-close-dialog"
-                  >
-                    닫기
-                  </Button>
-                </div>
-                
-                {/* Admin Actions */}
-                {isAdmin && (
-                  <div className="flex gap-2">
-                    <Button
-                      variant="outline"
-                      className="flex-1"
-                      onClick={() => handleEdit(resourceForDialog.id)}
-                      data-testid="button-edit-resource"
-                    >
-                      <Edit className="h-4 w-4 mr-2" />
-                      수정
-                    </Button>
-                    <Button
-                      variant="destructive"
-                      className="flex-1"
-                      onClick={() => handleDelete(resourceForDialog.id)}
-                      disabled={deleteMutation.isPending}
-                      data-testid="button-delete-resource"
-                    >
-                      <Trash2 className="h-4 w-4 mr-2" />
-                      {deleteMutation.isPending ? '삭제 중...' : '삭제'}
-                    </Button>
-                  </div>
-                )}
-              </div>
-            </div>
-          )}
-        </DialogContent>
-      </Dialog>
-    </div>
+    <>
+      <Seo
+        page="resources"
+        title={pageTitle ? `${pageTitle} | KSCC` : undefined}
+        description={pageDescription}
+        canonicalPath={pathname}
+        noIndex={isDetail && (!detailQuery.data || detailQuery.isError || detailQuery.data.visibility !== 'public')}
+        alternateLanguages={detailLocales}
+      />
+      <ResourceHubView
+        language={language}
+        activeTopic={activeTopic}
+        mode={mode}
+        posts={posts}
+        total={isDetail ? (detailPost ? 1 : 0) : listQuery.data?.total || 0}
+        page={page}
+        totalPages={isDetail ? 1 : Math.ceil((listQuery.data?.total || 0) / PAGE_SIZE)}
+        search={search}
+        selectedRegion={region}
+        selectedIndustry={industry}
+        selectedType={selectedType}
+        filterOptions={filterOptionsQuery.data || { regions: [], industries: [], types: [] }}
+        loading={isDetail ? detailQuery.isLoading : listQuery.isLoading}
+        error={isDetail ? detailQuery.isError : listQuery.isError}
+        isAuthenticated={isAuthenticated}
+        isAdmin={isAdmin}
+        onTopicChange={handleTopicChange}
+        onSearchChange={(value) => { setSearch(value); setPage(1); }}
+        onRegionChange={(value) => { setRegion(value); setPage(1); }}
+        onIndustryChange={(value) => { setIndustry(value); setPage(1); }}
+        onTypeChange={(value) => { setType(value); setPage(1); }}
+        onPageChange={setPage}
+        onOpenPost={handleOpenPost}
+        onDownload={(post) => { void handleDownload(post); }}
+        onCreate={() => setLocation('/admin?tab=resources')}
+        onRetry={() => { void (isDetail ? detailQuery.refetch() : listQuery.refetch()); }}
+      />
+    </>
   );
 }

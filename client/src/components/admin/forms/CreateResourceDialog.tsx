@@ -38,7 +38,27 @@ export function CreateResourceDialog({ onSuccess, open, onOpenChange }: CreateRe
       title: '',
       excerpt: '',
       content: '',
+      titleZh: '',
+      excerptZh: '',
+      contentZh: '',
       category: '',
+      contentType: 'document',
+      region: '',
+      industry: '',
+      sourceName: '',
+      sourceUrl: '',
+      sourcePublishedAt: '',
+      dataAsOf: '',
+      lastVerifiedAt: '',
+      reviewDueAt: '',
+      applicationStartAt: '',
+      applicationEndAt: '',
+      resourceStatus: '',
+      reviewStatus: 'pending',
+      externalUrl: '',
+      documentKind: '',
+      documentLanguage: '',
+      version: '',
       tags: [],
       fileUrl: '',
       visibility: 'public',
@@ -127,6 +147,60 @@ export function CreateResourceDialog({ onSuccess, open, onOpenChange }: CreateRe
               </SelectContent>
             </Select>
             {errors.category && <p className="text-sm text-destructive mt-1">{errors.category.message}</p>}
+          </div>
+
+          <div className="rounded-lg border p-4 space-y-4">
+            <h3 className="font-semibold">정보센터 분류와 출처</h3>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <label className="form-label">콘텐츠 유형
+                <Select value={watch('contentType')} onValueChange={(value) => setValue('contentType', value as 'region' | 'industry' | 'guide' | 'policy' | 'document' | 'article')}>
+                  <SelectTrigger><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="region">지역 소개</SelectItem>
+                    <SelectItem value="industry">산업·시장 동향</SelectItem>
+                    <SelectItem value="guide">무역·통관 가이드</SelectItem>
+                    <SelectItem value="policy">지원사업·정책</SelectItem>
+                    <SelectItem value="document">자료실 문서</SelectItem>
+                    <SelectItem value="article">브리핑·분석</SelectItem>
+                  </SelectContent>
+                </Select>
+              </label>
+              <label className="form-label">적용 지역<Input {...register('region')} placeholder="쓰촨성, 충칭시, 한국·중국" /></label>
+              <label className="form-label">산업<Input {...register('industry')} placeholder="전자정보, 자동차·모빌리티" /></label>
+              <label className="form-label">자료 상태<Input {...register('resourceStatus')} placeholder="상시 안내, 접수 중 등" /></label>
+              <label className="form-label">검토 상태
+                <Select value={watch('reviewStatus')} onValueChange={(value) => setValue('reviewStatus', value as 'pending' | 'approved' | 'changes_requested')}>
+                  <SelectTrigger><SelectValue /></SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="pending">검토 대기</SelectItem>
+                    <SelectItem value="approved">검토 완료</SelectItem>
+                    <SelectItem value="changes_requested">수정 요청</SelectItem>
+                  </SelectContent>
+                </Select>
+              </label>
+              <label className="form-label">출처 기관<Input {...register('sourceName')} /></label>
+              <label className="form-label">출처 URL<Input type="url" {...register('sourceUrl')} /></label>
+              <label className="form-label">외부 원문 또는 자료 URL<Input type="url" {...register('externalUrl')} /></label>
+              <label className="form-label">원문 게시일<Input type="date" {...register('sourcePublishedAt')} /></label>
+              <label className="form-label">자료 기준일<Input type="date" {...register('dataAsOf')} /></label>
+              <label className="form-label">마지막 검토일<Input type="date" {...register('lastVerifiedAt')} /></label>
+              <label className="form-label">다음 검토 예정일<Input type="date" {...register('reviewDueAt')} /></label>
+              <label className="form-label">신청 시작일<Input type="date" {...register('applicationStartAt')} /></label>
+              <label className="form-label">신청 마감일<Input type="date" {...register('applicationEndAt')} /></label>
+              <label className="form-label">문서 유형<Input {...register('documentKind')} placeholder="KSCC 자체 제작, 기관 원문 링크 등" /></label>
+              <label className="form-label">문서 언어<Input {...register('documentLanguage')} placeholder="한국어, 中文" /></label>
+              <label className="form-label">버전<Input {...register('version')} /></label>
+            </div>
+          </div>
+
+          <div className="rounded-lg border p-4 space-y-4">
+            <h3 className="font-semibold">중국어 번역</h3>
+            <label className="form-label">중국어 제목<Input {...register('titleZh')} /></label>
+            <label className="form-label">중국어 요약<Textarea {...register('excerptZh')} /></label>
+            <div>
+              <label className="form-label">중국어 상세 내용</label>
+              <RichTextEditor value={watch('contentZh') || ''} onChange={(value) => setValue('contentZh', value)} />
+            </div>
           </div>
 
           <div>

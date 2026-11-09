@@ -32,6 +32,8 @@ test("SEO language URLs resolve only supported languages", () => {
   assert.equal(localizedPath("/partners/", "en"), "/partners?lang=en");
   assert.equal(getSeoPageKey("/events/spring-networking"), "events");
   assert.equal(getSeoPageKey("/partners/"), "partners");
+  assert.equal(getSeoPageKey("/resources/regions"), "resources");
+  assert.equal(getSeoPageKey("/resources/public-briefing"), "resources");
   assert.equal(getSeoPageKey("/admin"), null);
 });
 
@@ -44,12 +46,19 @@ test("SEO route matrix keeps public and protected paths aligned", () => {
     "/events",
     "/partners",
     "/contact",
+    "/resources",
+    "/resources/regions",
+    "/resources/industries",
+    "/resources/trade",
+    "/resources/support",
+    "/resources/library",
     "/privacy",
     "/terms",
   ]);
   assert.equal(isNoIndexPath("/members"), true);
   assert.equal(isNoIndexPath("/members/filter"), true);
-  assert.equal(isNoIndexPath("/resources"), true);
+  assert.equal(isNoIndexPath("/resources"), false);
+  assert.equal(isNoIndexPath("/resources/library"), false);
   assert.equal(isNoIndexPath("/dashboard"), true);
   assert.equal(isNoIndexPath("/partners"), false);
   assert.equal(normalizeSeoPathname("/partners///"), "/partners");
@@ -181,10 +190,10 @@ test("SSR SEO uses the selected language and normalized public canonical", async
   assert.match(document, /hreflang="en" href="https:\/\/example\.com\/partners\?lang=en"/);
 });
 
-test("SSR SEO noindexes protected route variants", async () => {
+test("SSR SEO exposes the public resource topic hub in the selected language", async () => {
   const req = {
-    originalUrl: "/resources/?lang=en",
-    url: "/resources/?lang=en",
+    originalUrl: "/resources/regions?lang=zh",
+    url: "/resources/regions?lang=zh",
     protocol: "https",
     path: "/",
     get(name: string) {
@@ -196,7 +205,25 @@ test("SSR SEO noindexes protected route variants", async () => {
     '<!doctype html><html lang="ko"><head><!-- SEO_HEAD_START --><!-- SEO_HEAD_END --></head></html>',
   );
 
-  assert.match(document, /<html lang="en">/);
+  assert.match(document, /<html lang="zh">/);
+  assert.match(document, /<meta name="robots" content="index,follow"/);
+  assert.match(document, /hreflang="en" href="https:\/\/example\.com\/resources\/regions\?lang=en"/);
+});
+
+test("SSR SEO keeps member-only routes out of the index", async () => {
+  const req = {
+    originalUrl: "/members?lang=en",
+    url: "/members?lang=en",
+    protocol: "https",
+    path: "/",
+    get(name: string) {
+      return name.toLowerCase() === "host" ? "example.com" : undefined;
+    },
+  } as any;
+  const document = await renderSeoDocument(
+    req,
+    '<!doctype html><html lang="ko"><head><!-- SEO_HEAD_START --><!-- SEO_HEAD_END --></head></html>',
+  );
   assert.match(document, /<meta name="robots" content="noindex,nofollow"/);
 });
 

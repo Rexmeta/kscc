@@ -72,9 +72,9 @@ export const SEO_PAGE_METADATA: Record<
         "한국 사천-충칭 총상회 회원사와 협력 기업을 업종과 지역별로 확인하세요.",
     },
     resources: {
-      title: "자료센터 | 한국 사천-충칭 총상회",
+      title: "한중 비즈니스 정보센터 | 한국 사천-충칭 총상회",
       description:
-        "한국 사천-충칭 총상회가 공개하는 보고서, 양식, 발표자료와 교류 관련 자료를 확인하세요.",
+        "쓰촨·충칭 지역 정보, 산업 동향, 무역·통관 가이드, 지원정책과 실무 자료를 원문 출처와 함께 확인하세요.",
     },
     contact: {
       title: "문의하기 | 한국 사천-충칭 총상회",
@@ -127,9 +127,9 @@ export const SEO_PAGE_METADATA: Record<
         "Explore public member companies and partner organizations of the Korea-Sichuan-Chongqing Chamber.",
     },
     resources: {
-      title: "Resources | Korea-Sichuan-Chongqing Chamber",
+      title: "Business Insights & Resources | Korea-Sichuan-Chongqing Chamber",
       description:
-        "Find public reports, forms, presentations, and practical resources from KSCC.",
+        "Explore sourced regional intelligence, industry trends, trade guidance, business support programs, and practical resources for Sichuan and Chongqing.",
     },
     contact: {
       title: "Contact | Korea-Sichuan-Chongqing Chamber",
@@ -177,8 +177,8 @@ export const SEO_PAGE_METADATA: Record<
       description: "浏览韩国四川-重庆总商会公开的会员企业和合作机构。",
     },
     resources: {
-      title: "资料中心 | 韩国四川-重庆总商会",
-      description: "查找韩国四川-重庆总商会公开的报告、表格、演示资料和实用信息。",
+      title: "韩中商务信息中心 | 韩国四川-重庆总商会",
+      description: "查找四川与重庆的区域信息、产业动态、贸易指南、扶持政策和实务资料，并查看原始来源。",
     },
     contact: {
       title: "联系我们 | 韩国四川-重庆总商会",
@@ -216,6 +216,12 @@ export const INDEXABLE_STATIC_PATHS = [
   "/events",
   "/partners",
   "/contact",
+  "/resources",
+  "/resources/regions",
+  "/resources/industries",
+  "/resources/trade",
+  "/resources/support",
+  "/resources/library",
   "/privacy",
   "/terms",
 ] as const;
@@ -226,7 +232,6 @@ export const NO_INDEX_PATH_PREFIXES = [
   "/login",
   "/register",
   "/members",
-  "/resources",
 ] as const;
 
 export function isSeoLanguage(value: string | null | undefined): value is SeoLanguage {
@@ -257,6 +262,7 @@ export function getSeoPageKey(pathname: string): SeoPageKey | null {
   if (exact) return exact[1];
   if (normalized.startsWith("/news/")) return "news";
   if (normalized.startsWith("/events/")) return "events";
+  if (normalized.startsWith("/resources/")) return "resources";
   return null;
 }
 

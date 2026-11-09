@@ -466,6 +466,9 @@ export interface IStorage {
     authorId?: string;
     isFeatured?: boolean;
     tags?: string[];
+    resourceType?: string;
+    region?: string;
+    industry?: string;
     search?: string;
     category?: string;
     publishedAfter?: Date;
@@ -481,6 +484,7 @@ export interface IStorage {
   }): Promise<{ posts: PostWithTranslations[]; total: number }>;
 
   getResourceCategoryCounts(access?: PostAccessContext): Promise<Record<string, number>>;
+  getPublicResourceFilterOptions(): Promise<{ regions: string[]; industries: string[]; types: string[] }>;
 
   createPost(post: InsertPost): Promise<Post>;
 
@@ -2964,6 +2968,9 @@ export class DatabaseStorage implements IStorage {
     authorId?: string;
     isFeatured?: boolean;
     tags?: string[];
+    resourceType?: string;
+    region?: string;
+    industry?: string;
     search?: string;
     category?: string;
     publishedAfter?: Date;
@@ -3133,6 +3140,31 @@ export class DatabaseStorage implements IStorage {
         : sql`${posts.tags}::jsonb ? ${filters.category}`);
     }
 
+    if (filters?.resourceType) {
+      conditions.push(sql`EXISTS (
+        SELECT 1 FROM ${postMeta}
+        WHERE ${postMeta.postId} = ${posts.id}
+          AND ${postMeta.key} = 'resource.contentType'
+          AND COALESCE(${postMeta.valueText}, ${postMeta.value}::text) ILIKE ${filters.resourceType}
+      )`);
+    }
+    if (filters?.region) {
+      conditions.push(sql`EXISTS (
+        SELECT 1 FROM ${postMeta}
+        WHERE ${postMeta.postId} = ${posts.id}
+          AND ${postMeta.key} = 'resource.region'
+          AND COALESCE(${postMeta.valueText}, ${postMeta.value}::text) ILIKE ${filters.region}
+      )`);
+    }
+    if (filters?.industry) {
+      conditions.push(sql`EXISTS (
+        SELECT 1 FROM ${postMeta}
+        WHERE ${postMeta.postId} = ${posts.id}
+          AND ${postMeta.key} = 'resource.industry'
+          AND COALESCE(${postMeta.valueText}, ${postMeta.value}::text) ILIKE ${filters.industry}
+      )`);
+    }
+
     // Search filtering (slug + translations)
     if (filters?.search) {
       const searchTerm = `%${filters.search}%`;
@@ -3144,7 +3176,7 @@ export class DatabaseStorage implements IStorage {
             OR ${postTranslations.content} ILIKE ${searchTerm}
             OR ${postTranslations.excerpt} ILIKE ${searchTerm}
           )
-      ) OR ${posts.slug} ILIKE ${searchTerm})`);
+      ) OR ${posts.slug} ILIKE ${searchTerm} OR ${posts.tags}::text ILIKE ${searchTerm})`);
     }
 
     // Current and upcoming events filtering (SQL-level for correct pagination).
@@ -3223,7 +3255,15 @@ export class DatabaseStorage implements IStorage {
       : filters?.postType === 'event'
         ? ['event.eventDate', 'event.endDate', 'event.location', 'event.category', 'event.eventType', 'event.capacity', 'event.fee', 'event.registrationDeadline', 'event.speakers', 'event.program', 'event.images']
         : filters?.postType === 'resource'
-          ? ['resource.fileUrl', 'resource.fileName', 'resource.fileType', 'resource.fileSize', 'resource.category', 'resource.accessLevel']
+          ? [
+              'resource.fileUrl', 'resource.fileName', 'resource.fileType', 'resource.fileSize',
+              'resource.category', 'resource.accessLevel', 'resource.contentType', 'resource.region',
+              'resource.industry', 'resource.sourceName', 'resource.sourceUrl',
+              'resource.sourcePublishedAt', 'resource.dataAsOf', 'resource.lastVerifiedAt',
+              'resource.applicationStartAt', 'resource.applicationEndAt', 'resource.status',
+              'resource.externalUrl', 'resource.documentKind', 'resource.documentLanguage',
+              'resource.version', 'resource.reviewStatus', 'resource.reviewDueAt',
+            ]
           : undefined;
     const metaConditions = [inArray(postMeta.postId, postIds)];
     const managementRead = access.isAdmin ||
@@ -3357,6 +3397,47 @@ export class DatabaseStorage implements IStorage {
     }
 
     return counts;
+  }
+
+  async getPublicResourceFilterOptions(): Promise<{ regions: string[]; industries: string[]; types: string[] }> {
+    const now = new Date();
+    const rows = await db
+      .select({
+        key: postMeta.key,
+        value: sql<string>`COALESCE(${postMeta.valueText}, ${postMeta.value}::text)`,
+      })
+      .from(posts)
+      .innerJoin(postMeta, eq(postMeta.postId, posts.id))
+      .where(and(
+        eq(posts.postType, "resource" as any),
+        eq(posts.status, "published" as any),
+        eq(posts.visibility, "public" as any),
+        or(isNull(posts.publishedAt), lte(posts.publishedAt, now))!,
+        or(isNull(posts.expiresAt), gt(posts.expiresAt, now))!,
+        inArray(postMeta.key, [
+          "resource.region",
+          "resource.industry",
+          "resource.contentType",
+        ]),
+      ));
+
+    const options = {
+      regions: new Set<string>(),
+      industries: new Set<string>(),
+      types: new Set<string>(),
+    };
+    for (const row of rows) {
+      const value = row.value?.trim();
+      if (!value) continue;
+      if (row.key === "resource.region") options.regions.add(value);
+      if (row.key === "resource.industry") options.industries.add(value);
+      if (row.key === "resource.contentType") options.types.add(value);
+    }
+    return {
+      regions: Array.from(options.regions).sort(),
+      industries: Array.from(options.industries).sort(),
+      types: Array.from(options.types).sort(),
+    };
   }
 
   async createPost(post: InsertPost): Promise<Post> {
