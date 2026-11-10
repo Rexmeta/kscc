@@ -277,6 +277,7 @@ type ResourceCopy = { [Key in keyof typeof copy.en]: string };
 
 function formatDate(value: string | null | undefined, language: 'ko' | 'en' | 'zh') {
   if (!value) return '';
+  if (/^\d{4}$/.test(value)) return value;
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return value;
   const locale = language === 'ko' ? 'ko-KR' : language === 'zh' ? 'zh-CN' : 'en-GB';

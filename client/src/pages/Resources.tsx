@@ -38,6 +38,20 @@ function metaValue(meta: PostMeta[] | undefined, key: string): string | null {
   return typeof value === 'string' ? value : null;
 }
 
+const CHINESE_SOURCE_NAMES: Record<string, string> = {
+  '쓰촨성 통계국·국가통계국 쓰촨조사총대': '四川省统计局、国家统计局四川调查总队',
+  '충칭시 통계국·국가통계국 충칭조사총대': '重庆市统计局、国家统计局重庆调查总队',
+  '쓰촨성 통계국 및 각 지방정부': '四川省统计局及各地方政府',
+  '충칭시 경제정보위원회·충칭시 통계국': '重庆市经济和信息化委员会、重庆市统计局',
+  '충칭시 통계국': '重庆市统计局',
+  '쓰촨성 통계국·충칭시 통계국': '四川省统计局、重庆市统计局',
+};
+
+function localizedSourceName(sourceName: string | null, language: string): string | null {
+  if (!sourceName || language !== 'zh') return sourceName;
+  return CHINESE_SOURCE_NAMES[sourceName] || sourceName;
+}
+
 function resourceStatus(post: PostWithTranslations, language: string): string | null {
   const existing = metaValue(post.meta, 'resource.status');
   const startAt = metaValue(post.meta, 'resource.applicationStartAt');
@@ -70,7 +84,7 @@ function toResourcePost(post: PostWithTranslations, language: string): ResourceP
     industry: metaValue(post.meta, 'resource.industry'),
     tags: Array.isArray(post.tags) ? post.tags.filter((tag): tag is string => typeof tag === 'string') : [],
     publishedAt: post.publishedAt?.toString() || null,
-    sourceName: metaValue(post.meta, 'resource.sourceName'),
+    sourceName: localizedSourceName(metaValue(post.meta, 'resource.sourceName'), language),
     sourceUrl: metaValue(post.meta, 'resource.sourceUrl'),
     sourcePublishedAt: metaValue(post.meta, 'resource.sourcePublishedAt'),
     dataAsOf: metaValue(post.meta, 'resource.dataAsOf'),
