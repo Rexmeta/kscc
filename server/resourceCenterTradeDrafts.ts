@@ -1,14 +1,39 @@
 import { RESOURCE_META_KEYS } from "@shared/postMetaKeys";
+import type { PostAccessContext } from "./postAccess";
 import { storage } from "./storage";
 
 const seedPlaceholder = "검증 전 초안입니다. 원문 자료와 기준일을 확인하고 관리자가 검토한 뒤에만 게시하세요.";
 const verifiedOn = "2026-11-10";
 const reviewIntervalDays = 90;
+const maintenancePostAccess: PostAccessContext = {
+  isAdmin: true,
+  isEditor: false,
+  managedPostTypes: new Set(),
+  canReadMembers: true,
+  canReadPremium: true,
+};
 
 function reviewDueOn(verifiedDate: string): string {
   const due = new Date(`${verifiedDate}T00:00:00.000Z`);
   due.setUTCDate(due.getUTCDate() + reviewIntervalDays);
   return due.toISOString().slice(0, 10);
+}
+
+function isSafeToReplaceTranslation(
+  translation: { title?: string | null; excerpt?: string | null; content?: string | null } | undefined,
+  expectedTitle: string,
+  expectedExcerpt: string,
+  expectedContent: string,
+): boolean {
+  if (!translation) return true;
+  const normalizedContent = expectedContent.replace(/^## /gm, "");
+  const hasSeedPlaceholder = translation.title === expectedTitle
+    && translation.excerpt === seedPlaceholder
+    && translation.content === seedPlaceholder;
+  const hasGeneratedContent = translation.title === expectedTitle
+    && translation.excerpt === expectedExcerpt
+    && (translation.content === expectedContent || translation.content === normalizedContent);
+  return hasSeedPlaceholder || hasGeneratedContent;
 }
 
 const tradeDrafts = [
@@ -612,12 +637,17 @@ export async function enrichResourceCenterTradeDrafts(): Promise<{ updated: numb
       skipped += 1;
       continue;
     }
-    const existingKo = await storage.getPostTranslation(post.id, "ko");
-    const isSeedPlaceholder = existingKo?.content === seedPlaceholder;
-    const isPriorGeneratedVersion = existingKo?.title === draft.titleKo
-      && (existingKo.content === draft.contentKo
-        || existingKo.content === draft.contentKo.replace(/^## /gm, ""));
-    if (!existingKo || (!isSeedPlaceholder && !isPriorGeneratedVersion)) {
+    const [existingKo, existingZh, reviewStatus] = await Promise.all([
+      storage.getPostTranslation(post.id, "ko"),
+      storage.getPostTranslation(post.id, "zh"),
+      storage.getPostMeta(post.id, RESOURCE_META_KEYS.reviewStatus, maintenancePostAccess),
+    ]);
+    const currentReviewStatus = reviewStatus?.valueText;
+    if (
+      (currentReviewStatus !== undefined && currentReviewStatus !== "pending")
+      || !isSafeToReplaceTranslation(existingKo, draft.titleKo, draft.excerptKo, draft.contentKo)
+      || !isSafeToReplaceTranslation(existingZh, draft.titleZh, draft.excerptZh, draft.contentZh)
+    ) {
       skipped += 1;
       continue;
     }
