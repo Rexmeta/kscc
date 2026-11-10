@@ -131,9 +131,13 @@ export function EditResourceForm({ resource, onSuccess }: { resource: PostWithTr
       <div className="rounded-lg border p-4 space-y-4">
         <h3 className="font-semibold">정보센터 분류와 출처</h3>
         <div className="grid gap-3 sm:grid-cols-2">
-          <label className="form-label">콘텐츠 유형
-            <Select value={watch('contentType')} onValueChange={(value) => setValue('contentType', value as ResourceFormValues['contentType'])}>
-              <SelectTrigger><SelectValue /></SelectTrigger>
+          <div className="space-y-2">
+            <span id="resource-content-type-edit-label" className="form-label">콘텐츠 유형</span>
+            <Select
+              value={watch('contentType')}
+              onValueChange={(value) => setValue('contentType', value as ResourceFormValues['contentType'], { shouldDirty: true, shouldValidate: true })}
+            >
+              <SelectTrigger aria-labelledby="resource-content-type-edit-label"><SelectValue /></SelectTrigger>
               <SelectContent>
                 <SelectItem value="region">지역 소개</SelectItem>
                 <SelectItem value="industry">산업·시장 동향</SelectItem>
@@ -143,20 +147,24 @@ export function EditResourceForm({ resource, onSuccess }: { resource: PostWithTr
                 <SelectItem value="article">브리핑·분석</SelectItem>
               </SelectContent>
             </Select>
-          </label>
+          </div>
           <label className="form-label">적용 지역<Input {...register('region')} /></label>
           <label className="form-label">산업<Input {...register('industry')} /></label>
           <label className="form-label">자료 상태<Input {...register('resourceStatus')} /></label>
-          <label className="form-label">검토 상태
-            <Select value={watch('reviewStatus')} onValueChange={(value) => setValue('reviewStatus', value as ResourceFormValues['reviewStatus'])}>
-              <SelectTrigger><SelectValue /></SelectTrigger>
+          <div className="space-y-2">
+            <span id="resource-review-status-edit-label" className="form-label">검토 상태</span>
+            <Select
+              value={watch('reviewStatus')}
+              onValueChange={(value) => setValue('reviewStatus', value as ResourceFormValues['reviewStatus'], { shouldDirty: true, shouldValidate: true })}
+            >
+              <SelectTrigger aria-labelledby="resource-review-status-edit-label"><SelectValue /></SelectTrigger>
               <SelectContent>
                 <SelectItem value="pending">검토 대기</SelectItem>
                 <SelectItem value="approved">검토 완료</SelectItem>
                 <SelectItem value="changes_requested">수정 요청</SelectItem>
               </SelectContent>
             </Select>
-          </label>
+          </div>
           <label className="form-label">출처 기관<Input {...register('sourceName')} /></label>
           <label className="form-label">출처 URL<Input type="url" {...register('sourceUrl')} /></label>
           <label className="form-label">외부 원문 또는 자료 URL<Input type="url" {...register('externalUrl')} /></label>
