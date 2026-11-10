@@ -83,6 +83,8 @@ const draftSeeds: DraftSeed[] = [
 
 const pendingNote = "검증 전 초안입니다. 원문 자료와 기준일을 확인하고 관리자가 검토한 뒤에만 게시하세요.";
 const verifiedOn = "2026-11-10";
+// Recheck before the next annual statistics cycle; this deadline never publishes a draft.
+const regionalReviewDueAt = "2027-03-31";
 
 type RegionalDraft = {
   titleKo: string;
@@ -483,6 +485,7 @@ async function writeRegionalDraft(postId: string, draft: RegionalDraft): Promise
   await storage.setPostMeta(postId, RESOURCE_META_KEYS.sourceUrl, draft.sourceUrl);
   await storage.setPostMeta(postId, RESOURCE_META_KEYS.sourcePublishedAt, draft.sourcePublishedAt);
   await storage.setPostMeta(postId, RESOURCE_META_KEYS.dataAsOf, draft.dataAsOf);
+  await storage.setPostMeta(postId, RESOURCE_META_KEYS.reviewDueAt, regionalReviewDueAt);
   await storage.setPostMeta(postId, RESOURCE_META_KEYS.lastVerifiedAt, verifiedOn);
   await storage.setPostMeta(postId, RESOURCE_META_KEYS.resourceStatus, "관리자 검토 전 초안");
   await storage.setPostMeta(postId, RESOURCE_META_KEYS.reviewStatus, "pending");
@@ -548,6 +551,7 @@ export async function seedResourceCenterDrafts(): Promise<{ created: number; exi
           [RESOURCE_META_KEYS.sourceUrl, regionalDraft.sourceUrl],
           [RESOURCE_META_KEYS.sourcePublishedAt, regionalDraft.sourcePublishedAt],
           [RESOURCE_META_KEYS.dataAsOf, regionalDraft.dataAsOf],
+          [RESOURCE_META_KEYS.reviewDueAt, regionalReviewDueAt],
           [RESOURCE_META_KEYS.lastVerifiedAt, verifiedOn],
           [RESOURCE_META_KEYS.resourceStatus, "관리자 검토 전 초안"],
         );

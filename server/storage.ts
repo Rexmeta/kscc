@@ -20,7 +20,7 @@ import {
 } from "@shared/schema";
 import { createHash, randomUUID } from "node:crypto";
 import { db } from "./db";
-import { eq, desc, asc, and, or, like, ilike, gte, lte, gt, isNull, isNotNull, count, sql, inArray, ne } from "drizzle-orm";
+import { eq, desc, asc, and, or, like, ilike, gte, lte, gt, isNull, isNotNull, count, sql, inArray, ne, exists, not } from "drizzle-orm";
 import {
   canReadPost,
   canManagePostType,
@@ -55,7 +55,7 @@ import {
   PostMetaValidationError,
   validatePostMetaValue,
 } from "@shared/postMetaKeys";
-import { EVENT_META_KEYS } from "@shared/postMetaKeys";
+import { EVENT_META_KEYS, RESOURCE_META_KEYS } from "@shared/postMetaKeys";
 import type { AdminDashboardSnapshot } from "@shared/adminDashboard";
 const DEFAULT_PAGE_SIZE = 50;
 const MAX_MEMBER_PAGE_SIZE = 50;
@@ -2775,6 +2775,31 @@ export class DatabaseStorage implements IStorage {
   async claimDueScheduledPosts(now: Date, limit: number): Promise<Post[]> {
     const boundedLimit = boundedPageSize(limit, 100);
     return db.transaction(async (tx) => {
+      const approvedResourceReview = exists(
+        tx.select({ id: postMeta.id }).from(postMeta).where(and(
+          eq(postMeta.postId, posts.id),
+          eq(postMeta.key, RESOURCE_META_KEYS.reviewStatus),
+          eq(postMeta.valueText, "approved"),
+        )),
+      );
+      const regionalResource = exists(
+        tx.select({ id: postMeta.id }).from(postMeta).where(and(
+          eq(postMeta.postId, posts.id),
+          eq(postMeta.key, RESOURCE_META_KEYS.contentType),
+          eq(postMeta.valueText, "region"),
+        )),
+      );
+      const regionalReviewIsCurrent = exists(
+        tx.select({ id: postMeta.id }).from(postMeta).where(and(
+          eq(postMeta.postId, posts.id),
+          eq(postMeta.key, RESOURCE_META_KEYS.reviewDueAt),
+          gte(postMeta.valueText, sql`to_char(${now}::date, 'YYYY-MM-DD')`),
+        )),
+      );
+      const resourcePublicationIsEligible = and(
+        approvedResourceReview,
+        or(not(regionalResource), regionalReviewIsCurrent),
+      );
       // The row lock and the status transition share one transaction. A
       // second instance skips these rows and cannot publish them twice.
       const duePosts = await tx
@@ -2787,6 +2812,7 @@ export class DatabaseStorage implements IStorage {
           isNull(posts.publishedAt),
           or(isNull(posts.expiresAt), gt(posts.expiresAt, now)),
           or(isNull(posts.expiresAt), gt(posts.expiresAt, posts.scheduledAt)),
+          or(ne(posts.postType, "resource"), resourcePublicationIsEligible),
         )!)
         .orderBy(asc(posts.scheduledAt))
         .limit(boundedLimit)

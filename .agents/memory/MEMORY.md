@@ -9,7 +9,7 @@
 - [SEO language URLs](seo-language-urls.md) — crawlable language variants use `?lang=ko|en|zh` alongside the SPA's local language preference.
 - [Server-rendered SEO routing](seo-ssr-routing.md) — wildcard shell routes must derive route metadata from `req.originalUrl`, not the mounted `req.path`.
 - [Management list filters](management-list-filters.md) — all-permitted-category management views must not inherit a default single-category filter.
-- [Scheduled publication coordination](scheduled-publication-coordination.md) — durable post metadata markers preserve ACL retry state without requiring a new schema column.
+- [Scheduled publication coordination](scheduled-publication-coordination.md) — enforce review eligibility in the worker claim; durable metadata markers preserve ACL retries.
 - [Frontend query state](frontend-query-state.md) — failed client requests must remain distinguishable from valid empty collections and offer localized retry.
 - [Survey test isolation](survey-test-isolation.md) — destructive survey fixtures must not reuse shared rows, and ACL setup must succeed before admin-route assertions.
 - [Redacted operational telemetry](telemetry-contract.md) — correlate structured events through an allow-list; never serialize request, auth, message, or provider data.

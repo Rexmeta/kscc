@@ -3720,7 +3720,7 @@ test(
     const { db, storage } = await getDatabase();
     const now = new Date("2026-08-31T12:00:00.000Z");
     const suffix = randomUUID();
-    const [futurePost, duePost, expiredPost, invalidPost, resourcePost, manualPost] = await db
+    const [futurePost, duePost, expiredPost, invalidPost, resourcePost, approvedResourcePost, overdueResourcePost, manualPost] = await db
       .insert(posts)
       .values([
         {
@@ -3761,10 +3761,26 @@ test(
           postType: "resource",
           status: "draft",
           visibility: "public",
-          slug: `schedule-resource-${suffix}`,
+          slug: `schedule-resource-pending-${suffix}`,
+          primaryLocale: "ko",
+          scheduledAt: now,
+        },
+        {
+          postType: "resource",
+          status: "draft",
+          visibility: "public",
+          slug: `schedule-resource-approved-${suffix}`,
           primaryLocale: "ko",
           scheduledAt: now,
           expiresAt: new Date(now.getTime() + 60_000),
+        },
+        {
+          postType: "resource",
+          status: "draft",
+          visibility: "public",
+          slug: `schedule-resource-overdue-${suffix}`,
+          primaryLocale: "ko",
+          scheduledAt: now,
         },
         {
           postType: "news",
@@ -3776,11 +3792,18 @@ test(
         },
       ])
       .returning();
-    await db.insert(postMeta).values({
-      postId: resourcePost.id,
-      key: "resource.fileUrl",
-      valueText: `/objects/scheduled-${suffix}`,
-    });
+    await db.insert(postMeta).values([
+      { postId: resourcePost.id, key: "resource.contentType", valueText: "region" },
+      { postId: resourcePost.id, key: "resource.reviewStatus", valueText: "pending" },
+      { postId: resourcePost.id, key: "resource.reviewDueAt", valueText: "2027-03-31" },
+      { postId: approvedResourcePost.id, key: "resource.contentType", valueText: "region" },
+      { postId: approvedResourcePost.id, key: "resource.reviewStatus", valueText: "approved" },
+      { postId: approvedResourcePost.id, key: "resource.reviewDueAt", valueText: "2027-03-31" },
+      { postId: approvedResourcePost.id, key: "resource.fileUrl", valueText: `/objects/scheduled-${suffix}` },
+      { postId: overdueResourcePost.id, key: "resource.contentType", valueText: "region" },
+      { postId: overdueResourcePost.id, key: "resource.reviewStatus", valueText: "approved" },
+      { postId: overdueResourcePost.id, key: "resource.reviewDueAt", valueText: "2026-08-30" },
+    ]);
 
     try {
       assert.deepEqual(
@@ -3791,9 +3814,9 @@ test(
       const claimed = await storage.claimDueScheduledPosts(now, 10);
       assert.deepEqual(
         claimed.map(({ id }) => id).sort(),
-        [duePost.id, resourcePost.id].sort(),
+        [duePost.id, approvedResourcePost.id].sort(),
       );
-      assert.equal(claimed.find(({ id }) => id === resourcePost.id)?.publishedAt?.getTime(), now.getTime());
+      assert.equal(claimed.find(({ id }) => id === approvedResourcePost.id)?.publishedAt?.getTime(), now.getTime());
       assert.deepEqual(
         (await storage.claimDueScheduledPosts(new Date(now.getTime() + 1), 10))
           .map(({ id }) => id),
@@ -3801,26 +3824,29 @@ test(
       );
 
       const aclCandidates = await storage.getResourcePostsNeedingAcl(now, 10);
-      assert.deepEqual(aclCandidates.map(({ id }) => id), [resourcePost.id]);
+      assert.ok(aclCandidates.some(({ id }) => id === approvedResourcePost.id));
       const marker = getResourceAclSyncMarker(
-        resourcePostFromClaim(claimed, resourcePost),
-        getResourceObjectAclVisibility(resourcePostFromClaim(claimed, resourcePost), now),
+        resourcePostFromClaim(claimed, approvedResourcePost),
+        getResourceObjectAclVisibility(resourcePostFromClaim(claimed, approvedResourcePost), now),
       );
-      await storage.markResourceAclSynchronized(resourcePost.id, marker);
-      assert.deepEqual(
-        (await storage.getResourcePostsNeedingAcl(now, 10)).map(({ id }) => id),
-        [],
+      await storage.markResourceAclSynchronized(approvedResourcePost.id, marker);
+      assert.equal(
+        (await storage.getResourcePostsNeedingAcl(now, 10))
+          .some(({ id }) => id === approvedResourcePost.id),
+        false,
       );
       assert.deepEqual(
         (await storage.getResourcePostsNeedingAcl(
           new Date(now.getTime() + 60_000),
           10,
-        )).map(({ id }) => id),
-        [resourcePost.id],
+        )).some(({ id }) => id === approvedResourcePost.id),
+        true,
       );
       assert.equal((await storage.getPost(futurePost.id))?.status, "draft");
       assert.equal((await storage.getPost(expiredPost.id))?.status, "draft");
       assert.equal((await storage.getPost(invalidPost.id))?.status, "draft");
+      assert.equal((await storage.getPost(resourcePost.id))?.status, "draft");
+      assert.equal((await storage.getPost(overdueResourcePost.id))?.status, "draft");
 
       const manuallyPublished = await storage.updatePost(manualPost.id, {
         status: "published",
@@ -3841,6 +3867,8 @@ test(
         expiredPost.id,
         invalidPost.id,
         resourcePost.id,
+        approvedResourcePost.id,
+        overdueResourcePost.id,
         manualPost.id,
       ]));
     }

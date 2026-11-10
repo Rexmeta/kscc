@@ -107,34 +107,45 @@ export function ResourcesTab({ activeTab, createResourceDialogOpen, setCreateRes
         {resourcesData?.posts?.map((resource: PostWithTranslations) => {
           const contentType = resource.meta?.find((meta) => meta.key === 'resource.contentType')?.valueText;
           const reviewDueAt = resource.meta?.find((meta) => meta.key === 'resource.reviewDueAt')?.valueText;
-          const reviewOverdue = contentType === 'guide' && isReviewOverdue(reviewDueAt);
+          const reviewDueDate = reviewDueAt?.slice(0, 10);
+          const hasValidReviewDueDate = Boolean(reviewDueDate && /^\d{4}-\d{2}-\d{2}$/.test(reviewDueDate));
+          const reviewOverdue = resource.status !== 'archived' && isReviewOverdue(reviewDueAt);
           const reviewStatus = resource.meta?.find((meta) => meta.key === 'resource.reviewStatus')?.valueText;
           const sourceName = resource.meta?.find((meta) => meta.key === 'resource.sourceName')?.valueText;
           return (
-          <div key={resource.id} className="p-4 border rounded flex justify-between items-start">
-            <div className="flex-1">
-              <h4 className="font-medium mb-2">{resource.translations?.[0]?.title || '제목 없음'}</h4>
-              <p className="text-sm text-muted-foreground mb-2">{resource.translations?.[0]?.excerpt || '설명 없음'}</p>
-              <div className="flex items-center space-x-4 text-xs text-muted-foreground">
-                <Badge variant="outline">{(resource.tags as string[])?.[0] || '기타'}</Badge>
-                {reviewOverdue && <Badge variant="destructive">재검토 기한 초과</Badge>}
-                {contentType === 'guide' && reviewDueAt && <span>다음 검토일: {reviewDueAt}</span>}
-                <Badge variant={reviewStatus === 'approved' ? 'secondary' : 'outline'}>
-                  {reviewStatus === 'approved'
-                    ? '검토 완료'
-                    : reviewStatus === 'changes_requested'
-                      ? '수정 요청'
-                      : '검토 대기'}
-                </Badge>
-                {sourceName && <span>출처: {sourceName}</span>}
+            <div key={resource.id} className="p-4 border rounded flex justify-between items-start">
+              <div className="flex-1">
+                <h4 className="font-medium mb-2">{resource.translations?.[0]?.title || '제목 없음'}</h4>
+                <p className="text-sm text-muted-foreground mb-2">{resource.translations?.[0]?.excerpt || '설명 없음'}</p>
+                <div className="flex items-center space-x-4 text-xs text-muted-foreground">
+                  <Badge variant="outline">{(resource.tags as string[])?.[0] || '기타'}</Badge>
+                  {contentType === 'guide' && reviewOverdue && (
+                    <Badge variant="destructive">재검토 기한 초과</Badge>
+                  )}
+                  {contentType === 'guide' && hasValidReviewDueDate && (
+                    <span>다음 검토일: {reviewDueDate}</span>
+                  )}
+                  {contentType === 'region' && hasValidReviewDueDate && (
+                    <Badge variant={reviewOverdue ? 'destructive' : 'outline'}>
+                      {reviewOverdue ? '재검토 기한 초과' : `다음 검토: ${reviewDueDate}`}
+                    </Badge>
+                  )}
+                  <Badge variant={reviewStatus === 'approved' ? 'secondary' : 'outline'}>
+                    {reviewStatus === 'approved'
+                      ? '검토 완료'
+                      : reviewStatus === 'changes_requested'
+                        ? '수정 요청'
+                        : '검토 대기'}
+                  </Badge>
+                  {sourceName && <span>출처: {sourceName}</span>}
+                </div>
               </div>
-            </div>
-            <div className="flex space-x-2">
-              <PostPublicationToggle
-                post={resource}
-                postType="resource"
-                canPublish={canPublish}
-              />
+              <div className="flex space-x-2">
+                <PostPublicationToggle
+                  post={resource}
+                  postType="resource"
+                  canPublish={canPublish}
+                />
                 {canPublish && resource.status !== 'archived' && (
                   <Button
                     size="sm"
@@ -185,8 +196,8 @@ export function ResourcesTab({ activeTab, createResourceDialogOpen, setCreateRes
               >
                 <Trash2 className="h-4 w-4 text-destructive" />
               </Button>}
+              </div>
             </div>
-          </div>
           );
         })}
       </div>
