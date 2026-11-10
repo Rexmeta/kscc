@@ -16,6 +16,7 @@ import { PostPublicationToggle } from '../PostPublicationToggle';
 import { QueryState } from '@/components/QueryState';
 import { AdminFilterBar } from '../AdminFilterBar';
 import { AdminListPagination } from '../AdminListPagination';
+import { isReviewOverdue } from '@shared/resourceCenter';
 
 interface ResourcesTabProps {
   activeTab: string;
@@ -103,23 +104,29 @@ export function ResourcesTab({ activeTab, createResourceDialogOpen, setCreateRes
         emptyMessage="자료가 없습니다."
       >
       <div className="grid gap-4">
-        {resourcesData?.posts?.map((resource: PostWithTranslations) => (
+        {resourcesData?.posts?.map((resource: PostWithTranslations) => {
+          const contentType = resource.meta?.find((meta) => meta.key === 'resource.contentType')?.valueText;
+          const reviewDueAt = resource.meta?.find((meta) => meta.key === 'resource.reviewDueAt')?.valueText;
+          const reviewOverdue = contentType === 'guide' && isReviewOverdue(reviewDueAt);
+          const reviewStatus = resource.meta?.find((meta) => meta.key === 'resource.reviewStatus')?.valueText;
+          const sourceName = resource.meta?.find((meta) => meta.key === 'resource.sourceName')?.valueText;
+          return (
           <div key={resource.id} className="p-4 border rounded flex justify-between items-start">
             <div className="flex-1">
               <h4 className="font-medium mb-2">{resource.translations?.[0]?.title || '제목 없음'}</h4>
               <p className="text-sm text-muted-foreground mb-2">{resource.translations?.[0]?.excerpt || '설명 없음'}</p>
               <div className="flex items-center space-x-4 text-xs text-muted-foreground">
                 <Badge variant="outline">{(resource.tags as string[])?.[0] || '기타'}</Badge>
-                <Badge variant={resource.meta?.find((meta) => meta.key === 'resource.reviewStatus')?.valueText === 'approved' ? 'secondary' : 'outline'}>
-                  {resource.meta?.find((meta) => meta.key === 'resource.reviewStatus')?.valueText === 'approved'
+                {reviewOverdue && <Badge variant="destructive">재검토 기한 초과</Badge>}
+                {contentType === 'guide' && reviewDueAt && <span>다음 검토일: {reviewDueAt}</span>}
+                <Badge variant={reviewStatus === 'approved' ? 'secondary' : 'outline'}>
+                  {reviewStatus === 'approved'
                     ? '검토 완료'
-                    : resource.meta?.find((meta) => meta.key === 'resource.reviewStatus')?.valueText === 'changes_requested'
+                    : reviewStatus === 'changes_requested'
                       ? '수정 요청'
                       : '검토 대기'}
                 </Badge>
-                {resource.meta?.find((meta) => meta.key === 'resource.sourceName')?.valueText && (
-                  <span>출처: {resource.meta.find((meta) => meta.key === 'resource.sourceName')?.valueText}</span>
-                )}
+                {sourceName && <span>출처: {sourceName}</span>}
               </div>
             </div>
             <div className="flex space-x-2">
@@ -180,7 +187,8 @@ export function ResourcesTab({ activeTab, createResourceDialogOpen, setCreateRes
               </Button>}
             </div>
           </div>
-        ))}
+          );
+        })}
       </div>
       </QueryState>
       <AdminListPagination page={resourcesData?.page || page} totalPages={resourcesData?.totalPages || 0} onPageChange={setPage} testId="pagination-resources" />

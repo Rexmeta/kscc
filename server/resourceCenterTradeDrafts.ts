@@ -3,6 +3,13 @@ import { storage } from "./storage";
 
 const seedPlaceholder = "검증 전 초안입니다. 원문 자료와 기준일을 확인하고 관리자가 검토한 뒤에만 게시하세요.";
 const verifiedOn = "2026-11-10";
+const reviewIntervalDays = 90;
+
+function reviewDueOn(verifiedDate: string): string {
+  const due = new Date(`${verifiedDate}T00:00:00.000Z`);
+  due.setUTCDate(due.getUTCDate() + reviewIntervalDays);
+  return due.toISOString().slice(0, 10);
+}
 
 const tradeDrafts = [
   {
@@ -608,7 +615,8 @@ export async function enrichResourceCenterTradeDrafts(): Promise<{ updated: numb
     const existingKo = await storage.getPostTranslation(post.id, "ko");
     const isSeedPlaceholder = existingKo?.content === seedPlaceholder;
     const isPriorGeneratedVersion = existingKo?.title === draft.titleKo
-      && existingKo.content === draft.contentKo;
+      && (existingKo.content === draft.contentKo
+        || existingKo.content === draft.contentKo.replace(/^## /gm, ""));
     if (!existingKo || (!isSeedPlaceholder && !isPriorGeneratedVersion)) {
       skipped += 1;
       continue;
@@ -631,6 +639,7 @@ export async function enrichResourceCenterTradeDrafts(): Promise<{ updated: numb
     await storage.setPostMeta(post.id, RESOURCE_META_KEYS.sourceName, draft.sourceName ?? "대한민국 관세청");
     await storage.setPostMeta(post.id, RESOURCE_META_KEYS.sourceUrl, draft.sourceUrl);
     await storage.setPostMeta(post.id, RESOURCE_META_KEYS.lastVerifiedAt, verifiedOn);
+    await storage.setPostMeta(post.id, RESOURCE_META_KEYS.reviewDueAt, reviewDueOn(verifiedOn));
     await storage.setPostMeta(post.id, RESOURCE_META_KEYS.reviewStatus, "pending");
     await storage.setPostMeta(post.id, RESOURCE_META_KEYS.resourceStatus, "관리자 검토 전 초안");
     updated += 1;

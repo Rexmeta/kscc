@@ -33,3 +33,11 @@ export function getApplicationStatus(
   if (start && start > today) return "upcoming";
   return "open";
 }
+
+export function isReviewOverdue(
+  reviewDueAt: string | null | undefined,
+  now = new Date(),
+): boolean {
+  const dueDate = dateOnly(reviewDueAt);
+  return Boolean(dueDate && dueDate < dateInSeoul(now));
+}
