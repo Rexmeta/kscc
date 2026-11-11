@@ -57,6 +57,16 @@ export function toPublicMember(member: Member): PublicMemberDto {
     description: member.description,
     descriptionEn: member.descriptionEn,
     descriptionZh: member.descriptionZh,
+    representativeServices: member.representativeServices,
+    featuredProducts: member.featuredProducts,
+    companyBrochureUrl: member.companyBrochureUrl
+      ? `/api/members/${member.id}/brochures/company`
+      : null,
+    companyBrochureName: member.companyBrochureName,
+    productBrochureUrl: member.productBrochureUrl
+      ? `/api/members/${member.id}/brochures/product`
+      : null,
+    productBrochureName: member.productBrochureName,
     logo: member.logo,
     membershipLevel: member.membershipLevel,
     isPublic: member.isPublic,
@@ -89,6 +99,12 @@ export function toAdminMember(member: Member): AdminMemberDto {
     description: member.description,
     descriptionEn: member.descriptionEn,
     descriptionZh: member.descriptionZh,
+    representativeServices: member.representativeServices,
+    featuredProducts: member.featuredProducts,
+    companyBrochureUrl: member.companyBrochureUrl,
+    companyBrochureName: member.companyBrochureName,
+    productBrochureUrl: member.productBrochureUrl,
+    productBrochureName: member.productBrochureName,
     logo: member.logo,
     membershipLevel: member.membershipLevel,
     membershipStatus: member.membershipStatus,

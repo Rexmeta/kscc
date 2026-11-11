@@ -73,6 +73,12 @@ export const members = pgTable("members", {
   description: text("description"),
   descriptionEn: text("description_en"),
   descriptionZh: text("description_zh"),
+  representativeServices: text("representative_services"),
+  featuredProducts: text("featured_products"),
+  companyBrochureUrl: text("company_brochure_url"),
+  companyBrochureName: text("company_brochure_name"),
+  productBrochureUrl: text("product_brochure_url"),
+  productBrochureName: text("product_brochure_name"),
   logo: text("logo"), // URL to logo image
   membershipLevel: text("membership_level").notNull().default("regular"), // regular, premium, sponsor
   membershipStatus: text("membership_status").notNull().default("pending"), // pending, active, inactive
@@ -595,6 +601,16 @@ export const optionalHttpUrlSchema = z.preprocess(
   httpUrlSchema.nullable().optional(),
 );
 
+const optionalManagedDocumentPathSchema = z.preprocess(
+  (value) => typeof value === "string" && value.trim() === "" ? null : value,
+  z.string().max(2048).nullable().optional().refine(
+    (value) => value == null || (
+      value.startsWith("/objects/uploads/") && !value.includes("..")
+    ),
+    "첨부 파일 경로가 올바르지 않습니다.",
+  ),
+);
+
 export const memberProfileSchema = z.object({
   companyName: z.string(),
   companyNameEn: z.string().optional().nullable(),
@@ -608,6 +624,12 @@ export const memberProfileSchema = z.object({
   description: z.string().optional().nullable(),
   descriptionEn: z.string().optional().nullable(),
   descriptionZh: z.string().optional().nullable(),
+  representativeServices: z.string().max(3000).optional().nullable(),
+  featuredProducts: z.string().max(3000).optional().nullable(),
+  companyBrochureUrl: optionalManagedDocumentPathSchema,
+  companyBrochureName: z.string().max(255).optional().nullable(),
+  productBrochureUrl: optionalManagedDocumentPathSchema,
+  productBrochureName: z.string().max(255).optional().nullable(),
   logo: optionalHttpUrlSchema,
   contactPerson: z.string(),
   contactEmail: z.string().email(),
@@ -784,6 +806,12 @@ export type PublicMemberDto = Pick<
   | "description"
   | "descriptionEn"
   | "descriptionZh"
+  | "representativeServices"
+  | "featuredProducts"
+  | "companyBrochureUrl"
+  | "companyBrochureName"
+  | "productBrochureUrl"
+  | "productBrochureName"
   | "logo"
   | "membershipLevel"
   | "isPublic"
@@ -953,6 +981,12 @@ export type AdminMemberDto = Pick<
   | "description"
   | "descriptionEn"
   | "descriptionZh"
+  | "representativeServices"
+  | "featuredProducts"
+  | "companyBrochureUrl"
+  | "companyBrochureName"
+  | "productBrochureUrl"
+  | "productBrochureName"
   | "logo"
   | "membershipLevel"
   | "membershipStatus"

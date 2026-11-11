@@ -91,6 +91,7 @@ function Router() {
             <Route path="/events/:id" component={EventDetail} />
             <Route path="/events" component={Events} />
             <Route path="/partners" component={Partners} />
+            <Route path="/members/:id" component={() => <AuthenticatedRoute component={Members} />} />
             <Route path="/members" component={() => <AuthenticatedRoute component={Members} />} />
             <Route path="/korea-china-organizations/:id" component={() => <AdminRoute component={Directory} />} />
             <Route path="/korea-china-organizations" component={KoreaChinaOrganizations} />

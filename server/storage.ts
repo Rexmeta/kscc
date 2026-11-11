@@ -1813,7 +1813,9 @@ export class DatabaseStorage implements IStorage {
     if (filters?.search) {
       const searchCondition = or(
         ilike(members.companyName, `%${filters.search}%`),
-        ilike(members.description, `%${filters.search}%`)
+        ilike(members.description, `%${filters.search}%`),
+        ilike(members.representativeServices, `%${filters.search}%`),
+        ilike(members.featuredProducts, `%${filters.search}%`)
       );
       if (searchCondition) {
         conditions.push(searchCondition);

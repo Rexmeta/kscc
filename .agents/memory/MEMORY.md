@@ -2,6 +2,7 @@
 - [Account role and ACL sync](account-role-acl-sync.md) — admin role edits must keep the account role and effective ACL membership aligned.
 - [Create-only post permissions](create-only-post-permissions.md) — initial post, translation, and metadata creation must share one create-authorized request.
 - [Organization member visibility](organization-member-visibility.md) — public reads are active-only; inactive records require current admin authorization.
+- [Member brochure access](member-brochure-access.md) — keep company documents private in storage and serve them only through current member visibility checks.
 - [Production dependency audit](production-dependency-audit.md) — keep release audits strict and document only narrowly scoped, owner-backed compatibility exceptions.
 - [Event registration invariants](event-registration-invariants.md) — availability and capacity decisions must stay inside the same event-locked transaction as registration changes.
 - [Rate-limit IP keys](rate-limit-ip-keys.md) — custom express-rate-limit keys must normalize IP fallbacks with its IPv6 helper.

@@ -1,7 +1,8 @@
 import { Card, CardContent } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Badge } from '@/components/ui/badge';
-import { Building, Mail, Phone, Globe, Info, MapPin } from 'lucide-react';
+import { Building, Mail, Globe, MapPin, ArrowRight } from 'lucide-react';
+import { Link } from 'wouter';
 import type { PublicMemberDto } from '@shared/schema';
 import { useAuth } from '@/hooks/useAuth';
 import { useToast } from '@/hooks/use-toast';
@@ -47,14 +48,6 @@ export default function MemberCard({ member }: MemberCardProps) {
     toast({
       title: "연락처 정보",
       description: `${member.companyName}의 연락처는 로그인 후 문의를 통해 확인하실 수 있습니다.`,
-    });
-  };
-
-  const handleViewProfile = () => {
-    // Implementation for viewing detailed profile
-    toast({
-      title: "프로필 보기",
-      description: `${member.companyName}의 상세 정보를 확인합니다.`,
     });
   };
 
@@ -116,6 +109,22 @@ export default function MemberCard({ member }: MemberCardProps) {
         <p className="text-sm text-muted-foreground mb-4 line-clamp-2">
           {member.description || '회사 소개가 없습니다.'}
         </p>
+        {(member.representativeServices || member.featuredProducts) && (
+          <div className="mb-4 space-y-2 rounded-lg bg-muted/50 p-3">
+            {member.representativeServices && (
+              <div>
+                <p className="text-xs font-semibold text-foreground">대표 서비스</p>
+                <p className="mt-1 line-clamp-2 whitespace-pre-line text-xs text-muted-foreground">{member.representativeServices}</p>
+              </div>
+            )}
+            {member.featuredProducts && (
+              <div>
+                <p className="text-xs font-semibold text-foreground">대표 제품</p>
+                <p className="mt-1 line-clamp-2 whitespace-pre-line text-xs text-muted-foreground">{member.featuredProducts}</p>
+              </div>
+            )}
+          </div>
+        )}
         
         {/* Contact information is intentionally not part of the public member DTO. */}
         <div className="mb-4 p-3 bg-muted/50 rounded-lg">
@@ -148,13 +157,11 @@ export default function MemberCard({ member }: MemberCardProps) {
             <Mail className="h-4 w-4" />
             {t('members.contact')}
           </Button>
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={handleViewProfile}
-            data-testid={`button-profile-${member.id}`}
-          >
-            <Info className="h-4 w-4" />
+          <Button asChild variant="outline" size="sm" className="flex-1" data-testid={`button-profile-${member.id}`}>
+            <Link href={`/members/${member.id}`}>
+              상세 보기
+              <ArrowRight className="ml-1 h-4 w-4" aria-hidden="true" />
+            </Link>
           </Button>
         </div>
         

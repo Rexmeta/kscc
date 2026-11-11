@@ -72,6 +72,12 @@ test("member DTOs keep only the fields allowed by each audience", () => {
     description: "description",
     descriptionEn: "description",
     descriptionZh: "description",
+     representativeServices: "consulting",
+     featuredProducts: "equipment",
+     companyBrochureUrl: "/objects/uploads/company",
+     companyBrochureName: "company.pdf",
+     productBrochureUrl: "/objects/uploads/product",
+     productBrochureName: "products.pdf",
     logo: null,
     membershipLevel: "premium",
     membershipStatus: "active",
@@ -87,6 +93,8 @@ test("member DTOs keep only the fields allowed by each audience", () => {
     "city", "companyName", "companyNameEn", "companyNameZh", "country",
     "createdAt", "description", "descriptionEn", "descriptionZh", "id",
     "industry", "isPublic", "logo", "membershipLevel", "website",
+    "representativeServices", "featuredProducts", "companyBrochureUrl", "companyBrochureName",
+    "productBrochureUrl", "productBrochureName",
   ].sort());
   assert.deepEqual(Object.keys(toOwnMember(member)).sort(), [
     "companyName", "id", "industry", "membershipLevel", "membershipStatus",
@@ -96,6 +104,8 @@ test("member DTOs keep only the fields allowed by each audience", () => {
     "contactEmail", "contactPerson", "contactPhone", "country", "description",
     "descriptionEn", "descriptionZh", "id", "industry", "isPublic", "logo",
     "membershipLevel", "membershipStatus", "phone", "website",
+    "representativeServices", "featuredProducts", "companyBrochureUrl", "companyBrochureName",
+    "productBrochureUrl", "productBrochureName",
   ].sort());
 });
 

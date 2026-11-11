@@ -2327,6 +2327,47 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
+  app.get(
+    "/api/members/:id/brochures/:kind",
+    authenticateToken,
+    async (req, res) => {
+      try {
+        const memberId = z.string().uuid().parse(req.params.id);
+        const kind = z.enum(["company", "product"]).parse(req.params.kind);
+        const member = await storage.getMember(memberId);
+        if (!member || (
+          req.user?.role !== "admin" &&
+          (!member.isPublic || member.membershipStatus !== "active")
+        )) {
+          return res.sendStatus(404);
+        }
+        const objectPath = kind === "company"
+          ? member.companyBrochureUrl
+          : member.productBrochureUrl;
+        if (!objectPath) return res.sendStatus(404);
+
+        const objectStorageService = new ObjectStorageService();
+        const normalizedPath = objectStorageService.normalizeObjectEntityPath(objectPath);
+        const objectFile = await objectStorageService.getObjectEntityFile(normalizedPath);
+        const policy = await objectStorageService.getObjectEntityAclPolicy(objectFile);
+        if (!policy) return res.sendStatus(404);
+        await objectStorageService.downloadObject(objectFile, res, 0, {
+          publicCache: false,
+          correlationId: getCorrelationId(req),
+        });
+      } catch (error) {
+        if (error instanceof z.ZodError) return res.sendStatus(404);
+        emitOperationalEvent("storage.failure", "error", {
+          correlationId: getCorrelationId(req),
+          operation: "member_brochure_download",
+          errorType: error instanceof Error ? error.name : "UnknownError",
+          result: "failed",
+        });
+        return res.sendStatus(404);
+      }
+    },
+  );
+
   app.get("/api/members/:id", optionalAuthenticateToken, async (req, res) => {
     try {
       const memberId = z.string().uuid().parse(req.params.id);
@@ -2951,7 +2992,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   app.post(
     "/api/objects/upload",
     authenticateToken,
-    requireAdminOrAnyPermission("news.create", "event.create", "resource.upload"),
+    requireAdminOrAnyPermission("news.create", "event.create", "resource.upload", "member.update"),
     async (req, res) => {
     try {
       const contentType = z.object({
@@ -2982,7 +3023,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   app.put(
     "/api/images",
     authenticateToken,
-    requireAdminOrAnyPermission("news.create", "event.create", "resource.upload"),
+    requireAdminOrAnyPermission("news.create", "event.create", "resource.upload", "member.update"),
     async (req, res) => {
     const aclPayloadSchema = z.object({
       imageURL: z.string().min(1),

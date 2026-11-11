@@ -1,11 +1,11 @@
 import { useState, useEffect } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { Link } from 'wouter';
+import { Link, useRoute } from 'wouter';
 import { Card } from '@/components/ui/card';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
-import { Search, RefreshCw, Users, Plus } from 'lucide-react';
+import { Search, RefreshCw, Plus, ArrowLeft, ArrowUpRight, FileText, MapPin } from 'lucide-react';
 import { t } from '@/lib/i18n';
 import type { PublicMemberDto } from '@shared/schema';
 import MemberCard from '@/components/MemberCard';
@@ -14,6 +14,112 @@ import { queryKeys } from '@/lib/queryClient';
 import { fetchJson } from '@/lib/queryClient';
 import { QueryState } from '@/components/QueryState';
 import { PagePagination } from '@/components/PagePagination';
+import { useLanguage } from '@/contexts/LanguageContext';
+
+function MemberDetail({ member }: { member: PublicMemberDto }) {
+  const { language } = useLanguage();
+  const name = language === 'en'
+    ? member.companyNameEn || member.companyName
+    : language === 'zh'
+      ? member.companyNameZh || member.companyName
+      : member.companyName;
+  const description = language === 'en'
+    ? member.descriptionEn || member.description
+    : language === 'zh'
+      ? member.descriptionZh || member.description
+      : member.description;
+  const brochure = (label: string, url: string | null, fileName: string | null) => url ? (
+    <a
+      key={label}
+      href={url}
+      target="_blank"
+      rel="noopener noreferrer"
+      className="flex items-center justify-between gap-3 rounded-lg border p-4 transition-colors hover:border-primary/40 hover:bg-muted/40"
+    >
+      <span className="flex min-w-0 items-center gap-3">
+        <FileText className="h-5 w-5 shrink-0 text-primary" aria-hidden="true" />
+        <span className="min-w-0">
+          <span className="block text-sm font-medium">{label}</span>
+          <span className="block truncate text-xs text-muted-foreground">{fileName || label}</span>
+        </span>
+      </span>
+      <ArrowUpRight className="h-4 w-4 shrink-0 text-muted-foreground" aria-hidden="true" />
+    </a>
+  ) : null;
+
+  return (
+    <div className="min-h-screen bg-background">
+      <section className="border-b border-border/70 bg-muted/40">
+        <div className="container py-8 md:py-12">
+          <Link href="/members" className="inline-flex items-center gap-2 text-sm text-muted-foreground hover:text-primary">
+            <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+            회원사 디렉토리
+          </Link>
+          <div className="mt-8 flex flex-col gap-6 sm:flex-row sm:items-center">
+            <div className="flex h-20 w-20 shrink-0 items-center justify-center overflow-hidden rounded-2xl border bg-card">
+              {member.logo
+                ? <img src={member.logo} alt={`${name} 로고`} className="h-full w-full object-contain" />
+                : <span className="text-2xl font-bold text-primary">{name.slice(0, 1)}</span>}
+            </div>
+            <div className="min-w-0">
+              <p className="text-sm font-semibold text-primary">{member.industry}</p>
+              <h1 className="mt-1 text-3xl font-bold tracking-tight md:text-5xl">{name}</h1>
+              <p className="mt-3 flex items-center gap-2 text-sm text-muted-foreground">
+                <MapPin className="h-4 w-4" aria-hidden="true" />
+                {member.city}, {member.country}
+              </p>
+            </div>
+          </div>
+        </div>
+      </section>
+      <section className="container grid gap-8 py-8 md:grid-cols-[minmax(0,1fr)_20rem] md:py-12">
+        <div className="space-y-8">
+          <section>
+            <h2 className="text-xl font-semibold">회사 소개</h2>
+            <p className="mt-3 whitespace-pre-wrap text-sm leading-7 text-muted-foreground">
+              {description || '회사 소개가 등록되지 않았습니다.'}
+            </p>
+          </section>
+          {member.representativeServices && (
+            <section>
+              <h2 className="text-xl font-semibold">대표 서비스</h2>
+              <p className="mt-3 whitespace-pre-wrap text-sm leading-7 text-muted-foreground">{member.representativeServices}</p>
+            </section>
+          )}
+          {member.featuredProducts && (
+            <section>
+              <h2 className="text-xl font-semibold">대표 제품</h2>
+              <p className="mt-3 whitespace-pre-wrap text-sm leading-7 text-muted-foreground">{member.featuredProducts}</p>
+            </section>
+          )}
+          {(member.companyBrochureUrl || member.productBrochureUrl) && (
+            <section>
+              <h2 className="text-xl font-semibold">소개 자료</h2>
+              <div className="mt-3 grid gap-3 sm:grid-cols-2">
+                {brochure('회사 소개서', member.companyBrochureUrl, member.companyBrochureName)}
+                {brochure('제품 소개서', member.productBrochureUrl, member.productBrochureName)}
+              </div>
+            </section>
+          )}
+        </div>
+        <aside className="h-fit rounded-xl border bg-card p-5">
+          <p className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">회원사 정보</p>
+          <dl className="mt-4 space-y-4 text-sm">
+            <div><dt className="text-muted-foreground">업종</dt><dd className="mt-1 font-medium">{member.industry}</dd></div>
+            <div><dt className="text-muted-foreground">지역</dt><dd className="mt-1 font-medium">{member.city}, {member.country}</dd></div>
+            <div><dt className="text-muted-foreground">회원 등급</dt><dd className="mt-1 font-medium">{t(`members.levels.${member.membershipLevel}` as any)}</dd></div>
+            {member.website && (
+              <div>
+                <dt className="text-muted-foreground">웹사이트</dt>
+                <dd className="mt-1"><a href={member.website} target="_blank" rel="noopener noreferrer" className="break-all font-medium text-primary hover:underline">{member.website}</a></dd>
+              </div>
+            )}
+          </dl>
+        </aside>
+      </section>
+    </div>
+  );
+}
 
 function useDebounce<T>(value: T, delay: number): T {
   const [debounced, setDebounced] = useState(value);
@@ -26,6 +132,8 @@ function useDebounce<T>(value: T, delay: number): T {
 
 export default function MembersPage() {
   const { hasPermission } = useAuth();
+  const [, routeParams] = useRoute('/members/:id');
+  const memberId = routeParams?.id;
   const [page, setPage] = useState(1);
   const [search, setSearch] = useState('');
   const [country, setCountry] = useState('');
@@ -33,6 +141,12 @@ export default function MembersPage() {
   const [membershipLevel, setMembershipLevel] = useState('');
 
   const debouncedSearch = useDebounce(search, 300);
+
+  const detailQuery = useQuery({
+    queryKey: ['/api/members', memberId],
+    queryFn: ({ signal }) => fetchJson<PublicMemberDto>(`/api/members/${memberId}`, { signal }),
+    enabled: Boolean(memberId),
+  });
 
   const { data, isLoading, isError, refetch } = useQuery({
     queryKey: queryKeys.members.list({ page, search: debouncedSearch, country, industry, membershipLevel, limit: 12 }),
@@ -47,7 +161,21 @@ export default function MembersPage() {
       });
        return fetchJson<{ members: PublicMemberDto[]; totalPages: number }>(`/api/members?${params}`, { signal });
     },
+    enabled: !memberId,
   });
+
+  if (memberId) {
+    if (detailQuery.isLoading) return <div className="container py-20 text-center text-muted-foreground">{t('common.loading')}</div>;
+    if (detailQuery.isError || !detailQuery.data) {
+      return (
+        <div className="container py-20 text-center">
+          <p className="text-muted-foreground">회원사 정보를 찾을 수 없습니다.</p>
+          <Button asChild variant="outline" className="mt-4"><Link href="/members">목록으로</Link></Button>
+        </div>
+      );
+    }
+    return <MemberDetail member={detailQuery.data} />;
+  }
 
   const members = data?.members || [];
   const totalPages = data?.totalPages || 1;
