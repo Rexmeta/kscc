@@ -63,6 +63,7 @@ import {
   AuthorizationStateError,
   DuplicateInquiryError,
   EventRegistrationError,
+  storage,
   UserDeletionError,
 } from "./storage";
 import { EmailService } from "./email";
@@ -5826,6 +5827,145 @@ test(
     }
   },
 );
+
+test("brochure downloads follow current member visibility without exposing storage details", async () => {
+  const originalSessionSecret = process.env.SESSION_SECRET;
+  const secret = originalSessionSecret || `brochure-route-test-${randomUUID()}`;
+  process.env.SESSION_SECRET = secret;
+
+  const userId = randomUUID();
+  const brochurePath = `/objects/uploads/private/${randomUUID()}`;
+  const membersById = new Map<string, any>();
+  const makeMember = (options: {
+    status: "active" | "inactive";
+    isPublic: boolean;
+  }) => {
+    const id = randomUUID();
+    const member = {
+      id,
+      userId,
+      membershipStatus: options.status,
+      isPublic: options.isPublic,
+      companyBrochureUrl: brochurePath,
+      productBrochureUrl: null,
+    };
+    membersById.set(id, member);
+    return member;
+  };
+  const publicMember = makeMember({ status: "active", isPublic: true });
+  const privateMember = makeMember({ status: "active", isPublic: false });
+  const inactiveMember = makeMember({ status: "inactive", isPublic: true });
+
+  const originalStorageMethods = {
+    getUser: storage.getUser,
+    getMember: storage.getMember,
+  };
+  const originalObjectStorageMethods = {
+    normalizeObjectEntityPath: ObjectStorageService.prototype.normalizeObjectEntityPath,
+    getObjectEntityFile: ObjectStorageService.prototype.getObjectEntityFile,
+    getObjectEntityAclPolicy: ObjectStorageService.prototype.getObjectEntityAclPolicy,
+    downloadObject: ObjectStorageService.prototype.downloadObject,
+  };
+  const objectStorageCalls: string[] = [];
+  let downloadedObject: unknown;
+  let server: import("node:http").Server | undefined;
+
+  try {
+    storage.getUser = async (id) => id === userId
+      ? ({
+        id: userId,
+        role: "user",
+        isActive: true,
+        sessionVersion: 0,
+      } as any)
+      : undefined;
+    storage.getMember = async (id) => membersById.get(id);
+    (ObjectStorageService.prototype as any).normalizeObjectEntityPath = (path: string) => path;
+    (ObjectStorageService.prototype as any).getObjectEntityFile = async (path: string) => {
+      objectStorageCalls.push(`file:${path}`);
+      return { name: path };
+    };
+    (ObjectStorageService.prototype as any).getObjectEntityAclPolicy = async (file: { name: string }) => {
+      objectStorageCalls.push(`policy:${file.name}`);
+      return { owner: userId, visibility: "private" };
+    };
+    (ObjectStorageService.prototype as any).downloadObject = async (
+      file: unknown,
+      res: import("express").Response,
+      _cacheTtlSec: number,
+      options: { publicCache?: boolean } = {},
+    ) => {
+      downloadedObject = file;
+      res.set("Cache-Control", options.publicCache ? "public, max-age=3600" : "private, no-store");
+      res.status(200).type("application/pdf").send(Buffer.from("brochure"));
+    };
+
+    const { registerRoutes } = await import("./routes");
+    const app = express();
+    server = await registerRoutes(app);
+    await new Promise<void>((resolve, reject) => {
+      server!.once("error", reject);
+      server!.listen(0, resolve);
+    });
+    const address = server.address();
+    assert.ok(address && typeof address !== "string");
+    const baseUrl = `http://127.0.0.1:${address.port}`;
+    const token = issueAuthToken({ id: userId, sessionVersion: 0 }, secret);
+    const request = async (memberId: string) => {
+      const response = await fetch(`${baseUrl}/api/members/${memberId}/brochures/company`, {
+        headers: {
+          Cookie: `auth_session=${encodeURIComponent(token)}`,
+        },
+      });
+      return {
+        status: response.status,
+        body: await response.text(),
+        cacheControl: response.headers.get("cache-control"),
+      };
+    };
+
+    const publicDownload = await request(publicMember.id);
+    assert.equal(publicDownload.status, 200);
+    assert.equal(publicDownload.body, "brochure");
+    assert.equal(publicDownload.cacheControl, "private, no-store");
+    assert.deepEqual(objectStorageCalls, [
+      `file:${brochurePath}`,
+      `policy:${brochurePath}`,
+    ]);
+    assert.deepEqual(downloadedObject, { name: brochurePath });
+
+    objectStorageCalls.length = 0;
+    downloadedObject = undefined;
+    for (const hiddenMember of [privateMember, inactiveMember]) {
+      const deniedDownload = await request(hiddenMember.id);
+      assert.equal(deniedDownload.status, 404);
+      assert.equal(deniedDownload.body.includes(brochurePath), false);
+      assert.equal(deniedDownload.body.includes("private"), false);
+      assert.equal(deniedDownload.body.includes("uploads"), false);
+    }
+    assert.deepEqual(objectStorageCalls, []);
+    assert.equal(downloadedObject, undefined);
+  } finally {
+    if (server) {
+      await new Promise<void>((resolve) => server!.close(() => resolve()));
+    }
+    storage.getUser = originalStorageMethods.getUser;
+    storage.getMember = originalStorageMethods.getMember;
+    (ObjectStorageService.prototype as any).normalizeObjectEntityPath =
+      originalObjectStorageMethods.normalizeObjectEntityPath;
+    (ObjectStorageService.prototype as any).getObjectEntityFile =
+      originalObjectStorageMethods.getObjectEntityFile;
+    (ObjectStorageService.prototype as any).getObjectEntityAclPolicy =
+      originalObjectStorageMethods.getObjectEntityAclPolicy;
+    (ObjectStorageService.prototype as any).downloadObject =
+      originalObjectStorageMethods.downloadObject;
+    if (originalSessionSecret === undefined) {
+      delete process.env.SESSION_SECRET;
+    } else {
+      process.env.SESSION_SECRET = originalSessionSecret;
+    }
+  }
+});
 
 function xmlEscape(value: string) {
   return value

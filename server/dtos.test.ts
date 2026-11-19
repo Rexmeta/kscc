@@ -89,13 +89,17 @@ test("member DTOs keep only the fields allowed by each audience", () => {
     updatedAt: now,
   } as unknown as Member;
 
-  assert.deepEqual(Object.keys(toPublicMember(member)).sort(), [
+  const publicMember = toPublicMember(member);
+  assert.deepEqual(Object.keys(publicMember).sort(), [
     "city", "companyName", "companyNameEn", "companyNameZh", "country",
     "createdAt", "description", "descriptionEn", "descriptionZh", "id",
     "industry", "isPublic", "logo", "membershipLevel", "website",
     "representativeServices", "featuredProducts", "companyBrochureUrl", "companyBrochureName",
     "productBrochureUrl", "productBrochureName",
   ].sort());
+  assert.equal(publicMember.companyBrochureUrl, "/api/members/member-1/brochures/company");
+  assert.equal(publicMember.productBrochureUrl, "/api/members/member-1/brochures/product");
+  assert.equal(JSON.stringify(publicMember).includes("/objects/uploads/"), false);
   assert.deepEqual(Object.keys(toOwnMember(member)).sort(), [
     "address", "city", "companyBrochureName", "companyBrochureUrl", "companyName",
     "contactEmail", "contactPerson", "contactPhone", "country", "description", "featuredProducts",
