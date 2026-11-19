@@ -963,8 +963,29 @@ export type AdminEventRegistrationDto = Pick<
 
 export type OwnMemberDto = Pick<
   Member,
-  "id" | "companyName" | "industry" | "membershipLevel" | "membershipStatus"
->;
+  | "id"
+  | "companyName"
+  | "industry"
+  | "country"
+  | "city"
+  | "address"
+  | "phone"
+  | "website"
+  | "description"
+  | "representativeServices"
+  | "featuredProducts"
+  | "companyBrochureName"
+  | "productBrochureName"
+  | "logo"
+  | "membershipLevel"
+  | "membershipStatus"
+  | "contactPerson"
+  | "contactEmail"
+  | "contactPhone"
+> & {
+  companyBrochureUrl: string | null;
+  productBrochureUrl: string | null;
+};
 
 export type AdminMemberDto = Pick<
   Member,

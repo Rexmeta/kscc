@@ -97,8 +97,13 @@ test("member DTOs keep only the fields allowed by each audience", () => {
     "productBrochureUrl", "productBrochureName",
   ].sort());
   assert.deepEqual(Object.keys(toOwnMember(member)).sort(), [
-    "companyName", "id", "industry", "membershipLevel", "membershipStatus",
+    "address", "city", "companyBrochureName", "companyBrochureUrl", "companyName",
+    "contactEmail", "contactPerson", "contactPhone", "country", "description", "featuredProducts",
+    "id", "industry", "logo", "membershipLevel", "membershipStatus", "phone",
+    "productBrochureName", "productBrochureUrl", "representativeServices", "website",
   ].sort());
+  assert.equal(toOwnMember(member).companyBrochureUrl, "/api/members/member-1/brochures/company");
+  assert.equal(toOwnMember(member).productBrochureUrl, "/api/members/member-1/brochures/product");
   assert.deepEqual(Object.keys(toAdminMember(member)).sort(), [
     "address", "city", "companyName", "companyNameEn", "companyNameZh",
     "contactEmail", "contactPerson", "contactPhone", "country", "description",

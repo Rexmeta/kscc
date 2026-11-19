@@ -32,6 +32,7 @@ import { queryClient, apiRequest } from '@/lib/queryClient';
 import { fetchJson } from '@/lib/queryClient';
 import { QueryState } from '@/components/QueryState';
 import { formatLocalizedDate } from '@/lib/i18n';
+import { MemberProfileForm } from '@/components/MemberProfileForm';
 
 // Helper to safely get translation
 import { OwnEventRegistrationDto, OwnMemberDto } from '@shared/schema';
@@ -81,6 +82,7 @@ export default function Dashboard() {
   const { language } = useLanguage();
   const [isProfileDialogOpen, setIsProfileDialogOpen] = useState(false);
   const [isCloseAccountDialogOpen, setIsCloseAccountDialogOpen] = useState(false);
+  const [isMemberProfileDialogOpen, setIsMemberProfileDialogOpen] = useState(false);
   const canAccessAdmin = isAdmin || hasAnyPermission([
     'news.read',
     'event.read',
@@ -412,6 +414,15 @@ export default function Dashboard() {
                         </Badge>
                       </div>
                     </div>
+                    <Button
+                      variant="outline"
+                      className="w-full"
+                      onClick={() => setIsMemberProfileDialogOpen(true)}
+                      data-testid="button-edit-member-profile"
+                    >
+                      <Edit className="mr-2 h-4 w-4" />
+                      회원사 프로필 수정
+                    </Button>
                   </div>
                 ) : (
                   <div className="text-center py-8">
@@ -785,6 +796,23 @@ export default function Dashboard() {
           </Form>
         </DialogContent>
       </Dialog>
+
+      {memberInfo && (
+        <Dialog open={isMemberProfileDialogOpen} onOpenChange={setIsMemberProfileDialogOpen}>
+          <DialogContent className="w-[95vw] max-w-2xl max-h-[90vh] overflow-y-auto">
+            <DialogHeader>
+              <DialogTitle>{memberInfo.companyName} 회원사 프로필 수정</DialogTitle>
+              <DialogDescription>
+                회사 정보와 서비스·제품 소개 자료를 수정할 수 있습니다.
+              </DialogDescription>
+            </DialogHeader>
+            <MemberProfileForm
+              member={memberInfo}
+              onSuccess={() => setIsMemberProfileDialogOpen(false)}
+            />
+          </DialogContent>
+        </Dialog>
+      )}
 
       {/* Account Closure Dialog */}
       <Dialog open={isCloseAccountDialogOpen} onOpenChange={setIsCloseAccountDialogOpen}>

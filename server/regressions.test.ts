@@ -5634,6 +5634,7 @@ test(
       const address = server.address();
       assert.ok(address && typeof address !== "string");
       const baseUrl = `http://127.0.0.1:${address.port}`;
+      const csrfToken = randomUUID();
       const request = async (
         path: string,
         options: { token?: string; method?: string; body?: unknown } = {},
@@ -5641,7 +5642,11 @@ test(
         const response = await fetch(`${baseUrl}${path}`, {
           method: options.method,
           headers: {
-            ...(options.token ? { Authorization: `Bearer ${options.token}` } : {}),
+            ...(options.token ? {
+              Cookie: `auth_session=${encodeURIComponent(options.token)}; csrf_token=${csrfToken}`,
+              Origin: baseUrl,
+              "x-csrf-token": csrfToken,
+            } : {}),
             ...(options.body ? { "Content-Type": "application/json" } : {}),
           },
           body: options.body ? JSON.stringify(options.body) : undefined,
@@ -5662,6 +5667,13 @@ test(
         contactPerson: "New Owner",
         contactEmail: `new-contact-${suffix}@example.test`,
       };
+
+      const ownProfile = await request("/api/members/me", { token: ownerToken });
+      assert.equal(ownProfile.status, 200);
+      assert.equal(ownProfile.body.id, publicMember.id);
+      assert.equal(ownProfile.body.companyName, publicMember.companyName);
+      assert.equal("userId" in ownProfile.body, false);
+      assert.equal("isPublic" in ownProfile.body, false);
 
       const acceptedCreate = await request("/api/members", {
         token: otherOwnerToken,
@@ -5699,10 +5711,21 @@ test(
       const ownerUpdate = await request(`/api/members/${publicMember.id}`, {
         token: ownerToken,
         method: "PUT",
-        body: { companyName: "Updated Company" },
+        body: {
+          companyName: "Updated Company",
+          representativeServices: "Updated consulting services",
+        },
       });
       assert.equal(ownerUpdate.status, 200);
       assert.equal(ownerUpdate.body.companyName, "Updated Company");
+      assert.equal(ownerUpdate.body.representativeServices, "Updated consulting services");
+
+      const ownerLifecycleUpdate = await request(`/api/members/${publicMember.id}`, {
+        token: ownerToken,
+        method: "PUT",
+        body: { isPublic: false },
+      });
+      assert.equal(ownerLifecycleUpdate.status, 400);
 
       const takeover = await request(`/api/members/${privateMember.id}`, {
         token: otherOwnerToken,
@@ -5793,6 +5816,7 @@ test(
         server.close((error) => error ? reject(error) : resolve()),
       );
       await db.delete(members).where(inArray(members.id, createdMemberIds));
+      await db.delete(members).where(inArray(members.userId, [owner.id, otherOwner.id, admin.id, operator.id]));
       await db.delete(users).where(inArray(users.id, [owner.id, otherOwner.id, admin.id, operator.id]));
       if (originalSessionSecret === undefined) {
         delete process.env.SESSION_SECRET;

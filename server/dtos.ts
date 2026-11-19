@@ -79,8 +79,28 @@ export function toOwnMember(member: Member): OwnMemberDto {
     id: member.id,
     companyName: member.companyName,
     industry: member.industry,
+    country: member.country,
+    city: member.city,
+    address: member.address,
+    phone: member.phone,
+    website: member.website,
+    description: member.description,
+    representativeServices: member.representativeServices,
+    featuredProducts: member.featuredProducts,
+    companyBrochureUrl: member.companyBrochureUrl
+      ? `/api/members/${member.id}/brochures/company`
+      : null,
+    companyBrochureName: member.companyBrochureName,
+    productBrochureUrl: member.productBrochureUrl
+      ? `/api/members/${member.id}/brochures/product`
+      : null,
+    productBrochureName: member.productBrochureName,
+    logo: member.logo,
     membershipLevel: member.membershipLevel,
     membershipStatus: member.membershipStatus,
+    contactPerson: member.contactPerson,
+    contactEmail: member.contactEmail,
+    contactPhone: member.contactPhone,
   };
 }
 

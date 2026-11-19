@@ -98,6 +98,7 @@ import {
   verifyAuthToken,
 } from "./auth";
 import { emitOperationalEvent, getCorrelationId } from "./telemetry";
+import { toAdminMember, toOwnMember } from "./dtos";
 import {
   clearStateCookieHeader,
   createSignedState,
@@ -433,6 +434,31 @@ export function requireAdminOrAnyPermission(...permissionKeys: string[]) {
       return next();
     }
     return requireAnyPermission(...permissionKeys)(req, res, next);
+  };
+}
+
+const managedContentPermissionKeys = [
+  "news.create",
+  "event.create",
+  "resource.upload",
+  "member.update",
+] as const;
+
+function requireManagedContentUploadAccess() {
+  return async (req: Request, res: Response, next: NextFunction) => {
+    if (!req.user) return res.sendStatus(401);
+    try {
+      if (
+        req.user.role === "admin" ||
+        await hasAnyPermission(req.user.id, [...managedContentPermissionKeys]) ||
+        await storage.getMemberByUserId(req.user.id)
+      ) {
+        return next();
+      }
+      return res.status(403).json({ message: "Managed content upload access required" });
+    } catch (error) {
+      return next(error);
+    }
   };
 }
 
@@ -2321,7 +2347,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       if (!member) {
         return res.status(404).json({ message: "Member profile not found" });
       }
-      res.json(member);
+      res.json(toOwnMember(member));
     } catch (error) {
       res.status(500).json({ message: "Internal server error" });
     }
@@ -2403,7 +2429,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
         membershipLevel: "regular",
         isPublic: false,
       });
-      res.status(201).json(member);
+      res.status(201).json(toOwnMember(member));
     } catch (error) {
       res.status(400).json({ message: error instanceof Error ? error.message : "Invalid data" });
     }
@@ -2425,8 +2451,32 @@ export async function registerRoutes(app: Express): Promise<Server> {
       }
 
       const updateData = memberProfileSchema.partial().parse(req.body);
+      const objectStorageService = new ObjectStorageService();
+      for (const brochurePath of [
+        updateData.companyBrochureUrl,
+        updateData.productBrochureUrl,
+      ]) {
+        if (!brochurePath) continue;
+        const normalizedPath = objectStorageService.normalizeObjectEntityPath(brochurePath);
+        const objectFile = await objectStorageService.getObjectEntityFile(normalizedPath);
+        const [policy, metadata] = await Promise.all([
+          objectStorageService.getObjectEntityAclPolicy(objectFile),
+          objectFile.getMetadata().then(([objectMetadata]) => objectMetadata),
+        ]);
+        const fileSize = Number(metadata.size);
+        if (
+          !policy ||
+          policy.owner !== req.user!.id ||
+          policy.visibility !== "private" ||
+          metadata.contentType !== "application/pdf" ||
+          !Number.isFinite(fileSize) ||
+          fileSize > 20 * 1024 * 1024
+        ) {
+          return res.status(403).json({ message: "Brochure must be a private PDF uploaded by your account." });
+        }
+      }
       const updatedMember = await storage.updateMember(memberId, updateData);
-      res.json(updatedMember);
+      res.json(updatedMember ? toOwnMember(updatedMember) : null);
     } catch (error) {
       if (error instanceof z.ZodError) {
         return res.status(400).json({ message: error.issues[0].message });
@@ -2467,7 +2517,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
     try {
       const memberData = memberAdminSchema.parse(req.body);
       const member = await storage.createMember(memberData);
-      res.status(201).json(member);
+      res.status(201).json(toAdminMember(member));
     } catch (error) {
       if (error instanceof z.ZodError) {
         return res.status(400).json({ message: error.issues[0].message });
@@ -2992,12 +3042,18 @@ export async function registerRoutes(app: Express): Promise<Server> {
   app.post(
     "/api/objects/upload",
     authenticateToken,
-    requireAdminOrAnyPermission("news.create", "event.create", "resource.upload", "member.update"),
+    requireManagedContentUploadAccess(),
     async (req, res) => {
     try {
       const contentType = z.object({
         contentType: z.string().trim().max(255).optional(),
       }).strict().parse(req.body || {}).contentType;
+      const ownedMember = await storage.getMemberByUserId(req.user!.id);
+      const hasStaffUploadAccess = req.user!.role === "admin" ||
+        await hasAnyPermission(req.user!.id, [...managedContentPermissionKeys]);
+      if (ownedMember && !hasStaffUploadAccess && contentType !== "application/pdf") {
+        return res.status(400).json({ error: "Member brochures must be PDF files." });
+      }
       const objectStorageService = new ObjectStorageService();
       const upload = await objectStorageService.createObjectUploadIntent(
         req.user!.id,
@@ -3023,7 +3079,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   app.put(
     "/api/images",
     authenticateToken,
-    requireAdminOrAnyPermission("news.create", "event.create", "resource.upload", "member.update"),
+    requireManagedContentUploadAccess(),
     async (req, res) => {
     const aclPayloadSchema = z.object({
       imageURL: z.string().min(1),
@@ -3049,6 +3105,12 @@ export async function registerRoutes(app: Express): Promise<Server> {
         : undefined;
       const canEditLinkedPost = req.user?.role === "admin" ||
         Boolean(linkedPostPermission && await hasPermission(userId, linkedPostPermission));
+      const ownedMember = await storage.getMemberByUserId(userId);
+      const memberOnlyUpload = Boolean(
+        ownedMember &&
+        req.user?.role !== "admin" &&
+        !canEditLinkedPost,
+      );
       const hasValidUploadIntent = Boolean(
         parsedPayload.data.uploadIntent &&
         objectStorageService.verifyObjectUploadIntent(
@@ -3072,14 +3134,17 @@ export async function registerRoutes(app: Express): Promise<Server> {
         existingOwner: existingPolicy?.owner,
         hasValidUploadIntent,
         canEditLinkedPost,
-      })) {
+      }) || (memberOnlyUpload && (
+        parsedPayload.data.visibility !== "private" ||
+        !hasValidUploadIntent
+      ))) {
         return res.status(403).json({ error: "Object ownership does not permit this operation" });
       }
 
       await objectStorageService.trySetObjectEntityAclPolicy(objectPath, {
         // Never replace an established owner during an ACL update.
         owner: existingPolicy?.owner || userId,
-        visibility: parsedPayload.data.visibility,
+        visibility: memberOnlyUpload ? "private" : parsedPayload.data.visibility,
         aclRules: existingPolicy?.aclRules,
       });
 
