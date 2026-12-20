@@ -29,3 +29,4 @@
 - [Privacy version sequencing](privacy-policy-sequences.md) — the development database still rejects sequence zero after `db:push`; keep policy version rows positive.
 - [Locale reactivity](locale-reactivity.md) — components that use the global translation helper must also subscribe to language context to rerender on selection.
 - [Zod update defaults](zod-update-defaults.md) — use patched Zod 4 APIs and keep creation defaults out of partial updates to avoid changing omitted fields.
+- [Test file concurrency](test-file-concurrency.md) — npm test runs files serially because they share one dev database.
