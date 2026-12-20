@@ -10,8 +10,6 @@ import {
   insertInquiryReplySchema,
   inquiryCategorySchema,
   inquiryStatusSchema,
-  memberProfileSchema,
-  memberAdminSchema,
   type User,
 } from "@shared/schema";
 import jwt from "jsonwebtoken";
@@ -43,6 +41,8 @@ import {
   type AccountRole,
 } from "./storage";
 import postsRouter from "./routes/posts";
+import { registerMemberRoutes } from "./routes/members";
+import { registerPolicyRoutes } from "./routes/policies";
 import { registerOrganizationRoutes } from "./routes/organizations";
 import { registerPartnerRoutes } from "./routes/partners";
 import { registerSurveyRoutes } from "./routes/surveys";
@@ -56,17 +56,11 @@ import {
   getCurrentMemberCodeOfConduct,
   getMemberCodeOfConductVersion,
   ensureMemberCodeOfConductPage,
-  listMemberCodeOfConductVersions,
-  publishMemberCodeOfConduct,
   StaleMemberCodeOfConductConsentError,
 } from "./memberCodeOfConduct";
 import {
   ensurePrivacyPolicyPage,
   getCurrentPrivacyPolicy,
-  getPrivacyPolicyVersion,
-  InvalidPrivacyPolicyPublicationError,
-  listPrivacyPolicyVersions,
-  publishPrivacyPolicy,
   StalePrivacyPolicyConsentError,
 } from "./privacyPolicy";
 import {
@@ -84,7 +78,6 @@ import {
   verifyAuthToken,
 } from "./auth";
 import { emitOperationalEvent, getCorrelationId } from "./telemetry";
-import { toAdminMember, toOwnMember } from "./dtos";
 import {
   clearStateCookieHeader,
   createSignedState,
@@ -132,17 +125,6 @@ const JWT_SECRET = process.env.SESSION_SECRET;
 if (!JWT_SECRET) {
   throw new Error('SECURITY ERROR: SESSION_SECRET environment variable must be set');
 }
-
-const memberQuerySchema = z.object({
-  country: z.string().trim().max(100).optional(),
-  industry: z.string().trim().max(100).optional(),
-  membershipLevel: z.string().trim().max(50).optional(),
-  membershipStatus: z.enum(["pending", "active", "inactive"]).optional(),
-  search: z.string().trim().max(100).optional(),
-  admin: z.enum(["true", "false"]).optional(),
-  page: z.coerce.number().int().min(1).default(1),
-  limit: z.coerce.number().int().min(1).max(50).default(12),
-});
 
 const inquiryQuerySchema = z.object({
   status: inquiryStatusSchema.optional(),
@@ -244,20 +226,6 @@ const inquiryReplyLimiter = rateLimit({
   standardHeaders: true,
   legacyHeaders: false,
 });
-
-function toPublicMember(member: import("@shared/schema").Member) {
-  const {
-    userId,
-    address,
-    phone,
-    contactPerson,
-    contactEmail,
-    contactPhone,
-    membershipStatus,
-    ...publicMember
-  } = member;
-  return publicMember;
-}
 
 const CSRF_HEADER = "x-csrf-token";
 const CSRF_SESSION_ESTABLISHING_PATHS = new Set([
@@ -451,188 +419,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
   // Mount Posts API router
   app.use("/api/posts", postsRouter);
 
-  app.get("/api/policies/privacy", async (_req, res) => {
-    try {
-      const policy = await getCurrentPrivacyPolicy();
-      if (!policy) return res.status(404).json({ message: "게시된 개인정보처리방침이 없습니다." });
-      res.set("Cache-Control", "no-store");
-      return res.json({
-        version: policy.version,
-        effectiveDate: policy.effectiveDate,
-        title: policy.title,
-        content: policy.content,
-        contentEn: policy.contentEn,
-        contentZh: policy.contentZh,
-        publishedAt: policy.publishedAt.toISOString(),
-      });
-    } catch {
-      return res.status(500).json({ message: "개인정보처리방침을 불러오지 못했습니다." });
-    }
-  });
-
-  app.get(
-    "/api/admin/policies/privacy/versions",
-    authenticateToken,
-    requireAdminOrPermission("page.read"),
-    async (_req, res) => {
-      try {
-        return res.json({ versions: await listPrivacyPolicyVersions() });
-      } catch {
-        return res.status(500).json({ message: "개인정보처리방침 버전 이력을 불러오지 못했습니다." });
-      }
-    },
-  );
-
-  app.get(
-    "/api/admin/policies/privacy/versions/:version",
-    authenticateToken,
-    requireAdminOrAnyPermission("page.read", "consent.read"),
-    async (req, res) => {
-      const version = z.string().trim().min(1).max(100).safeParse(req.params.version);
-      if (!version.success) {
-        return res.status(400).json({ message: "올바른 개인정보처리방침 버전을 입력해주세요." });
-      }
-      try {
-        const policy = await getPrivacyPolicyVersion(version.data);
-        if (!policy) return res.status(404).json({ message: "개인정보처리방침 버전을 찾을 수 없습니다." });
-        return res.json({
-          version: policy.version,
-          effectiveDate: policy.effectiveDate,
-          title: policy.title,
-          content: policy.content,
-          contentEn: policy.contentEn,
-          contentZh: policy.contentZh,
-          publishedAt: policy.publishedAt.toISOString(),
-          publishedByName: policy.publishedByName || "알 수 없음",
-        });
-      } catch {
-        return res.status(500).json({ message: "개인정보처리방침 버전을 불러오지 못했습니다." });
-      }
-    },
-  );
-
-  app.post(
-    "/api/admin/policies/privacy/publish",
-    authenticateToken,
-    requireAdminOrPermission("page.update"),
-    async (req, res) => {
-      const body = z.object({
-        version: z.string().trim().min(1).max(100),
-        effectiveDate: z.string().trim().min(1).max(200),
-        content: z.string().min(1).max(100_000).refine((value) => value.trim().length > 0),
-        contentEn: z.string().max(100_000).nullable().optional(),
-        contentZh: z.string().max(100_000).nullable().optional(),
-      }).strict().safeParse(req.body);
-      if (!body.success) {
-        return res.status(400).json({ message: "문안, 시행일, 버전을 확인해주세요." });
-      }
-      try {
-        const published = await publishPrivacyPolicy(body.data, req.user!.id);
-        return res.json({
-          version: published.version,
-          effectiveDate: published.effectiveDate,
-          publishedAt: published.publishedAt.toISOString(),
-        });
-      } catch (error) {
-        if (error instanceof InvalidPrivacyPolicyPublicationError) {
-          return res.status(400).json({ message: error.message });
-        }
-        if (isUniqueViolation(error)) {
-          return res.status(409).json({ message: "이미 사용 중인 정책 버전입니다. 새 버전을 입력해주세요." });
-        }
-        return res.status(500).json({ message: "개인정보처리방침 게시에 실패했습니다." });
-      }
-    },
-  );
-
-  app.get("/api/policies/member-code-of-conduct", async (_req, res) => {
-    try {
-      const policy = await getCurrentMemberCodeOfConduct();
-      if (!policy) return res.status(404).json({ message: "게시된 회원 행동강령이 없습니다." });
-      res.set("Cache-Control", "no-store");
-      return res.json({
-        version: policy.version,
-        title: policy.title,
-        content: policy.content,
-        contentEn: policy.contentEn,
-        contentZh: policy.contentZh,
-        publishedAt: policy.publishedAt.toISOString(),
-      });
-    } catch {
-      return res.status(500).json({ message: "회원 행동강령을 불러오지 못했습니다." });
-    }
-  });
-
-  app.get(
-    "/api/admin/policies/member-code-of-conduct/versions",
-    authenticateToken,
-    requireAdminOrPermission("page.read"),
-    async (_req, res) => {
-      try {
-        return res.json({ versions: await listMemberCodeOfConductVersions() });
-      } catch {
-        return res.status(500).json({ message: "회원 행동강령 버전 이력을 불러오지 못했습니다." });
-      }
-    },
-  );
-
-  app.get(
-    "/api/admin/policies/member-code-of-conduct/versions/:version",
-    authenticateToken,
-    requireAdminOrPermission("page.read"),
-    async (req, res) => {
-      const parsedVersion = z.coerce.number().int().positive().safeParse(req.params.version);
-      if (!parsedVersion.success) {
-        return res.status(400).json({ message: "올바르지 않은 행동강령 버전입니다." });
-      }
-      try {
-        const version = await getMemberCodeOfConductVersion(parsedVersion.data);
-        if (!version) return res.status(404).json({ message: "행동강령 버전을 찾을 수 없습니다." });
-        return res.json({
-          version: version.version,
-          title: version.title,
-          content: version.content,
-          contentEn: version.contentEn,
-          contentZh: version.contentZh,
-          publishedAt: version.publishedAt.toISOString(),
-          publishedByName: version.publishedByName || "알 수 없음",
-        });
-      } catch {
-        return res.status(500).json({ message: "행동강령 버전을 불러오지 못했습니다." });
-      }
-    },
-  );
-
-  app.post(
-    "/api/admin/policies/member-code-of-conduct/publish",
-    authenticateToken,
-    requireAdminOrPermission("member_code_of_conduct.publish"),
-    async (req, res) => {
-      const body = z.object({
-        content: z.string().min(1).max(100_000).refine((value) => value.trim().length > 0),
-        contentEn: z.string().max(100_000).nullable().optional(),
-        contentZh: z.string().max(100_000).nullable().optional(),
-      }).strict().safeParse(req.body);
-      if (!body.success) {
-        return res.status(400).json({ message: "행동강령 전문을 확인해주세요." });
-      }
-      try {
-        const published = await publishMemberCodeOfConduct(
-          body.data.content,
-          req.user!.id,
-          body.data.contentEn,
-          body.data.contentZh,
-        );
-        return res.json({
-          version: published.version,
-          title: published.title,
-          publishedAt: published.publishedAt.toISOString(),
-        });
-      } catch {
-        return res.status(500).json({ message: "행동강령 게시에 실패했습니다." });
-      }
-    },
-  );
+  registerPolicyRoutes(app);
 
   // The member service is namespaced away from the legacy members API.
   // Bootstrap exposes feature state so the client can hide disabled features,
@@ -2041,276 +1828,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  // Members routes
-  app.get("/api/members", optionalAuthenticateToken, async (req, res) => {
-    try {
-      const { country, industry, membershipLevel, membershipStatus, search, admin, page, limit } = memberQuerySchema.parse(req.query);
-      const adminRequested = admin === "true";
-      if (adminRequested && req.user?.role !== "admin") {
-        return res.status(403).json({ message: "Admin access required" });
-      }
-      const offset = (page - 1) * limit;
-      
-      const result = await storage.getMembers({
-        country,
-        industry,
-        membershipLevel,
-        membershipStatus,
-        search,
-        admin: adminRequested,
-        limit,
-        offset,
-      });
-      
-      res.json({
-        members: adminRequested
-          ? result.members
-          : result.members.map(toPublicMember),
-        total: result.total,
-        page,
-        totalPages: Math.ceil(result.total / limit),
-      });
-    } catch (error) {
-      if (error instanceof z.ZodError) {
-        return res.status(400).json({ message: "Invalid member query", errors: error.issues });
-      }
-      res.status(500).json({ message: "Internal server error" });
-    }
-  });
-
-  app.get("/api/members/me", authenticateToken, async (req, res) => {
-    try {
-      const member = await storage.getMemberByUserId(req.user!.id);
-      if (!member) {
-        return res.status(404).json({ message: "Member profile not found" });
-      }
-      res.json(toOwnMember(member));
-    } catch (error) {
-      res.status(500).json({ message: "Internal server error" });
-    }
-  });
-
-  app.get(
-    "/api/members/:id/brochures/:kind",
-    authenticateToken,
-    async (req, res) => {
-      try {
-        const memberId = z.string().uuid().parse(req.params.id);
-        const kind = z.enum(["company", "product"]).parse(req.params.kind);
-        const member = await storage.getMember(memberId);
-        if (!member || (
-          req.user?.role !== "admin" &&
-          (!member.isPublic || member.membershipStatus !== "active")
-        )) {
-          return res.sendStatus(404);
-        }
-        const objectPath = kind === "company"
-          ? member.companyBrochureUrl
-          : member.productBrochureUrl;
-        if (!objectPath) return res.sendStatus(404);
-
-        const objectStorageService = new ObjectStorageService();
-        const normalizedPath = objectStorageService.normalizeObjectEntityPath(objectPath);
-        const objectFile = await objectStorageService.getObjectEntityFile(normalizedPath);
-        const policy = await objectStorageService.getObjectEntityAclPolicy(objectFile);
-        if (!policy) return res.sendStatus(404);
-        await objectStorageService.downloadObject(objectFile, res, 0, {
-          publicCache: false,
-          correlationId: getCorrelationId(req),
-        });
-      } catch (error) {
-        if (error instanceof z.ZodError) return res.sendStatus(404);
-        emitOperationalEvent("storage.failure", "error", {
-          correlationId: getCorrelationId(req),
-          operation: "member_brochure_download",
-          errorType: error instanceof Error ? error.name : "UnknownError",
-          result: "failed",
-        });
-        return res.sendStatus(404);
-      }
-    },
-  );
-
-  app.get("/api/members/:id", optionalAuthenticateToken, async (req, res) => {
-    try {
-      const memberId = z.string().uuid().parse(req.params.id);
-      const member = await storage.getMember(memberId);
-      if (!member) {
-        return res.status(404).json({ message: "Member not found" });
-      }
-
-      // This is the public directory detail endpoint. Owners can use /me for
-      // their private profile; they must not make pending/inactive records
-      // observable through a public UUID lookup.
-      if (req.user?.role !== "admin"
-        && (!member.isPublic || member.membershipStatus !== "active")) {
-        return res.status(404).json({ message: "Member not found" });
-      }
-
-      res.json(req.user?.role === "admin" ? member : toPublicMember(member));
-    } catch (error) {
-      if (error instanceof z.ZodError) {
-        return res.status(400).json({ message: "Invalid member ID" });
-      }
-      res.status(500).json({ message: "Internal server error" });
-    }
-  });
-
-  app.post("/api/members", authenticateToken, async (req, res) => {
-    try {
-      const profileData = memberProfileSchema.parse(req.body);
-      const member = await storage.createMember({
-        ...profileData,
-        userId: req.user!.id,
-        membershipStatus: "pending",
-        membershipLevel: "regular",
-        isPublic: false,
-      });
-      res.status(201).json(toOwnMember(member));
-    } catch (error) {
-      res.status(400).json({ message: error instanceof Error ? error.message : "Invalid data" });
-    }
-  });
-
-  app.put("/api/members/:id", authenticateToken, async (req, res) => {
-    try {
-      const memberId = z.string().uuid().parse(req.params.id);
-      const member = await storage.getMember(memberId);
-      if (!member) {
-        return res.status(404).json({ message: "Member not found" });
-      }
-      
-      // Admin lifecycle mutations use /api/admin/members/:id. Keeping this
-      // route owner-only prevents a broad insert schema from becoming an
-      // accidental authorization API.
-      if (member.userId !== req.user!.id) {
-        return res.status(403).json({ message: "Unauthorized" });
-      }
-
-      const updateData = memberProfileSchema.partial().parse(req.body);
-      const objectStorageService = new ObjectStorageService();
-      for (const brochurePath of [
-        updateData.companyBrochureUrl,
-        updateData.productBrochureUrl,
-      ]) {
-        if (!brochurePath) continue;
-        const normalizedPath = objectStorageService.normalizeObjectEntityPath(brochurePath);
-        const objectFile = await objectStorageService.getObjectEntityFile(normalizedPath);
-        const [policy, metadata] = await Promise.all([
-          objectStorageService.getObjectEntityAclPolicy(objectFile),
-          objectFile.getMetadata().then(([objectMetadata]) => objectMetadata),
-        ]);
-        const fileSize = Number(metadata.size);
-        if (
-          !policy ||
-          policy.owner !== req.user!.id ||
-          policy.visibility !== "private" ||
-          metadata.contentType !== "application/pdf" ||
-          !Number.isFinite(fileSize) ||
-          fileSize > 20 * 1024 * 1024
-        ) {
-          return res.status(403).json({ message: "Brochure must be a private PDF uploaded by your account." });
-        }
-      }
-      const updatedMember = await storage.updateMember(memberId, updateData);
-      res.json(updatedMember ? toOwnMember(updatedMember) : null);
-    } catch (error) {
-      if (error instanceof z.ZodError) {
-        return res.status(400).json({ message: error.issues[0].message });
-      }
-      res.status(400).json({ message: error instanceof Error ? error.message : "Invalid data" });
-    }
-  });
-
-  app.get("/api/admin/members", authenticateToken, requireAdminOrPermission("member.read"), async (req, res) => {
-    try {
-      const { country, industry, membershipLevel, membershipStatus, search, page, limit } = memberQuerySchema
-        .parse(req.query);
-      const result = await storage.getMembers({
-        country,
-        industry,
-        membershipLevel,
-        membershipStatus,
-        search,
-        admin: true,
-        limit,
-        offset: (page - 1) * limit,
-      });
-      res.json({
-        members: result.members,
-        total: result.total,
-        page,
-        totalPages: Math.ceil(result.total / limit),
-      });
-    } catch (error) {
-      if (error instanceof z.ZodError) {
-        return res.status(400).json({ message: "Invalid member query", errors: error.issues });
-      }
-      res.status(500).json({ message: "Internal server error" });
-    }
-  });
-
-  app.post("/api/admin/members", authenticateToken, requireAdminOrPermission("member.create"), async (req, res) => {
-    try {
-      const memberData = memberAdminSchema.parse(req.body);
-      const member = await storage.createMember(memberData);
-      res.status(201).json(toAdminMember(member));
-    } catch (error) {
-      if (error instanceof z.ZodError) {
-        return res.status(400).json({ message: error.issues[0].message });
-      }
-      res.status(400).json({ message: error instanceof Error ? error.message : "Invalid member data" });
-    }
-  });
-
-  app.get("/api/admin/members/:id", authenticateToken, requireAdminOrPermission("member.read"), async (req, res) => {
-    try {
-      const memberId = z.string().uuid().parse(req.params.id);
-      const member = await storage.getMember(memberId);
-      if (!member) {
-        return res.status(404).json({ message: "Member not found" });
-      }
-      res.json(member);
-    } catch (error) {
-      if (error instanceof z.ZodError) {
-        return res.status(400).json({ message: "Invalid member ID" });
-      }
-      res.status(500).json({ message: "Internal server error" });
-    }
-  });
-
-  app.put("/api/admin/members/:id", authenticateToken, requireAdminOrPermission("member.update"), async (req, res) => {
-    try {
-      const memberId = z.string().uuid().parse(req.params.id);
-      const member = await storage.getMember(memberId);
-      if (!member) {
-        return res.status(404).json({ message: "Member not found" });
-      }
-      const updateData = memberAdminSchema.partial().parse(req.body);
-      const updatedMember = await storage.updateMember(memberId, updateData);
-      res.json(updatedMember);
-    } catch (error) {
-      if (error instanceof z.ZodError) {
-        return res.status(400).json({ message: error.issues[0].message });
-      }
-      res.status(400).json({ message: error instanceof Error ? error.message : "Invalid data" });
-    }
-  });
-
-  app.delete("/api/members/:id", authenticateToken, requireAdminOrPermission("member.delete"), async (req, res) => {
-    try {
-      const memberId = z.string().uuid().parse(req.params.id);
-      const member = await storage.getMember(memberId);
-      if (!member) {
-        return res.status(404).json({ message: "Member not found" });
-      }
-      
-      await storage.deleteMember(memberId);
-      res.json({ message: "Member deleted successfully" });
-    } catch (error) {
-      res.status(500).json({ message: "Internal server error" });
-    }
-  });
+  registerMemberRoutes(app);
 
   // User registrations (used by Dashboard)
   app.get("/api/user/registrations", authenticateToken, async (req, res) => {
