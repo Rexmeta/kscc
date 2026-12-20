@@ -7,7 +7,7 @@ import {
   DialogTitle,
 } from '@/components/ui/dialog';
 import { QRCodeSVG } from 'qrcode.react';
-import { Share2, MessageCircle, Copy, Check } from 'lucide-react';
+import { Copy, Check } from 'lucide-react';
 import { SiWechat } from 'react-icons/si';
 import { useToast } from '@/hooks/use-toast';
 

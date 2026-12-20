@@ -1,7 +1,6 @@
-import type { PostWithTranslations, PostMeta, InsertPost, InsertPostTranslation, InsertPostMeta } from '@shared/schema';
+import type { PostWithTranslations, InsertPost, InsertPostTranslation, InsertPostMeta } from '@shared/schema';
 import { NEWS_META_KEYS, EVENT_META_KEYS, RESOURCE_META_KEYS } from '@shared/postMetaKeys';
 import { eventDateTimeLocalToDate, formatEventDateTimeLocal } from '@shared/eventDateTime';
-import { nanoid } from 'nanoid';
 
 // Utility to create slug from title
 function createSlug(title: string): string {

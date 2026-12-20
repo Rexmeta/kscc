@@ -3,7 +3,7 @@ import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import { Card, CardContent } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Calendar, Eye, ArrowLeft, Share2, Edit, Trash2, Video, Play, ExternalLink } from 'lucide-react';
+import { Calendar, Eye, ArrowLeft, Edit, Trash2, Video, Play, ExternalLink } from 'lucide-react';
 import { PostWithTranslations } from '@shared/schema';
 import { t } from '@/lib/i18n';
 import { useLanguage } from '@/contexts/LanguageContext';

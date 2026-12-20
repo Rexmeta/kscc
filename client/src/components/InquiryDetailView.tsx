@@ -6,7 +6,7 @@ import { Badge } from '@/components/ui/badge';
 import { useToast } from '@/hooks/use-toast';
 import { apiRequest } from '@/lib/queryClient';
 import { Mail, Send } from 'lucide-react';
-import type { InquiryWithReplies, InquiryReply } from '@shared/schema';
+import type { InquiryWithReplies } from '@shared/schema';
 import { useAuth } from '@/hooks/useAuth';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 

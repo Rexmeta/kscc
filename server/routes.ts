@@ -6,7 +6,6 @@ import { canReadPost, publicPostAccess } from "./postAccess";
 import {
   insertUserSchema,
   insertMemberSchema,
-  insertEventRegistrationSchema,
   insertInquirySchema,
   insertInquiryReplySchema,
   insertPartnerSchema,
@@ -17,13 +16,10 @@ import {
   inquiryStatusSchema,
   memberProfileSchema,
   memberAdminSchema,
-  surveySettingsSchema,
-  users,
   type User,
 } from "@shared/schema";
 import jwt from "jsonwebtoken";
 import { z } from "zod";
-import { sql, eq } from "drizzle-orm";
 import "./types";
 import {
   InvalidObjectPathError,
@@ -31,7 +27,6 @@ import {
   ObjectStorageService,
   ObjectNotFoundError,
   canMutateObjectAcl,
-  objectStorageClient,
 } from "./objectStorage";
 import {
   getUserMembershipInfo,
@@ -51,7 +46,6 @@ import {
   storage,
   type AccountRole,
 } from "./storage";
-import { db } from "./db";
 import postsRouter from "./routes/posts";
 import { registerSurveyRoutes } from "./routes/surveys";
 import { emailService } from "./email";
@@ -61,7 +55,6 @@ import {
   organizationCategorySchema,
 } from "@shared/organization";
 import { getPostPermissionKey } from "./postPermissions";
-import { isSurveyVisible } from "@shared/survey";
 import {
   inquiryConsentSchema,
   registrationConsentSchema,
@@ -89,7 +82,6 @@ import {
   getCsrfToken,
   getSessionToken,
   getTokenSessionVersion,
-  hashPassword,
   isUniqueViolation,
   issueAuthToken,
   setAuthSessionCookie,
@@ -2865,6 +2857,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
     authenticateToken,
     requireManagedContentUploadAccess(),
     async (req, res) => {
+    // Responses depend on the caller's session and ownership; never share them.
+    res.set({ "Cache-Control": "private, no-store", Vary: "Cookie" });
     const aclPayloadSchema = z.object({
       imageURL: z.string().min(1),
       visibility: z.enum(["public", "private"]).default("private"),
@@ -2965,7 +2959,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const objectFile = await objectStorageService.getObjectEntityFile(objectPath);
       const aclPolicy = await objectStorageService.getObjectEntityAclPolicy(objectFile);
       if (!aclPolicy) {
-        return res.sendStatus(403);
+        return denyObjectRead(req, res);
       }
 
       const objectAclAllowed = req.user?.role === "admin" ||
@@ -2997,7 +2991,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       }
 
       if (!allowed) {
-        return res.sendStatus(403);
+        return denyObjectRead(req, res);
       }
 
       await objectStorageService.downloadObject(objectFile, res, 3600, {
@@ -3023,6 +3017,15 @@ export async function registerRoutes(app: Express): Promise<Server> {
 
   const httpServer = createServer(app);
   return httpServer;
+}
+
+// A denial for a credentialed caller depends on that caller's session, so
+// shared caches must not store it.
+function denyObjectRead(req: Request, res: Response) {
+  if (req.user) {
+    res.set({ "Cache-Control": "private, no-store", Vary: "Cookie" });
+  }
+  return res.sendStatus(403);
 }
 
 function csrfTokensMatch(req: Request): boolean {

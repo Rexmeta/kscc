@@ -68,7 +68,9 @@ import {
 } from "./storage";
 import { EmailService } from "./email";
 import {
+  AUTH_SESSION_COOKIE,
   BCRYPT_WORK_FACTOR,
+  CSRF_COOKIE,
   hashPassword,
   issueAuthToken,
   needsPasswordRehash,
@@ -172,6 +174,17 @@ test("member service flags honor explicit disablement and released defaults", ()
     operator: false,
   });
 });
+
+// The API authenticates with an HttpOnly session cookie plus a double-submit
+// CSRF token; tests must exercise that same contract.
+function authHeaders(token: string): Record<string, string> {
+  const csrfToken = "regression-csrf-token";
+  return {
+    Cookie: `${AUTH_SESSION_COOKIE}=${token}; ${CSRF_COOKIE}=${csrfToken}`,
+    "x-csrf-token": csrfToken,
+    "Sec-Fetch-Site": "same-origin",
+  };
+}
 
 const databaseAvailable = Boolean(process.env.DATABASE_URL);
 
@@ -310,7 +323,7 @@ test(
               Cookie: `auth_session=${options.token}; csrf_token=${testCsrfToken}`,
               "x-csrf-token": testCsrfToken,
             } : {}),
-            ...(options.token ? { Authorization: `Bearer ${options.token}` } : {}),
+            ...(options.token ? authHeaders(options.token) : { "Sec-Fetch-Site": "same-origin" }),
             ...(options.body ? { "Content-Type": "application/json" } : {}),
           },
           body: options.body ? JSON.stringify(options.body) : undefined,
@@ -1238,6 +1251,8 @@ test(
       subjectId: row.subjectId,
       action: row.action,
       accessedAt: row.accessedAt.toISOString(),
+      id: row.id,
+      retentionHoldUntil: row.retentionHoldUntil?.toISOString() ?? null,
     });
     const orderedRows = [...logRows].sort((left, right) =>
       right.accessedAt.getTime() - left.accessedAt.getTime()
@@ -1319,6 +1334,8 @@ test(
         "accessedAt",
         "action",
         "adminUserId",
+        "id",
+        "retentionHoldUntil",
         "subjectId",
         "subjectType",
       ]);
@@ -1454,7 +1471,7 @@ test(
         const response = await fetch(`${baseUrl}${path}`, {
           method: options.method,
           headers: {
-            ...(options.token ? { Authorization: `Bearer ${options.token}` } : {}),
+            ...(options.token ? authHeaders(options.token) : { "Sec-Fetch-Site": "same-origin" }),
             ...(options.body ? { "Content-Type": "application/json" } : {}),
           },
           body: options.body ? JSON.stringify(options.body) : undefined,
@@ -1664,7 +1681,7 @@ test("admin dashboard route is administrator-only and returns the bounded safe s
     const baseUrl = `http://127.0.0.1:${address.port}`;
     const request = async (token?: string) => {
       const response = await fetch(`${baseUrl}/api/admin/dashboard`, {
-        headers: token ? { Authorization: `Bearer ${token}` } : undefined,
+        headers: token ? authHeaders(token) : undefined,
       });
       const text = await response.text();
       return {
@@ -1822,7 +1839,7 @@ test("managed object intents bind the caller and path, and private reads are not
     };
     await service.downloadObject(privateFile, privateResponse);
     assert.equal(privateResponse.responseHeaders["Cache-Control"], "private, no-store");
-    assert.equal(privateResponse.responseHeaders["Vary"], "Authorization");
+    assert.equal(privateResponse.responseHeaders["Vary"], "Cookie");
     assert.equal(privateResponse.responseHeaders["Pragma"], "no-cache");
 
     const publicFile = makeFile("public") as any;
@@ -2001,7 +2018,7 @@ test(
         const response = await fetch(`${baseUrl}${path}`, {
           method: options.method ?? "GET",
           headers: {
-            ...(options.token ? { Authorization: `Bearer ${options.token}` } : {}),
+            ...(options.token ? authHeaders(options.token) : { "Sec-Fetch-Site": "same-origin" }),
             ...(options.body !== undefined ? { "Content-Type": "application/json" } : {}),
           },
           body: options.body !== undefined ? JSON.stringify(options.body) : undefined,
@@ -2243,7 +2260,7 @@ test("survey settings validate external links and enforce member visibility", as
       const response = await fetch(`${baseUrl}${path}`, {
         method: options.method,
         headers: {
-          ...(options.token ? { Authorization: `Bearer ${options.token}` } : {}),
+          ...(options.token ? authHeaders(options.token) : { "Sec-Fetch-Site": "same-origin" }),
           ...(options.body ? { "Content-Type": "application/json" } : {}),
         },
         body: options.body ? JSON.stringify(options.body) : undefined,
@@ -2821,7 +2838,7 @@ test(
         const response = await fetch(`${baseUrl}${path}`, {
           method: options.method,
           headers: {
-            ...(options.token ? { Authorization: `Bearer ${options.token}` } : {}),
+            ...(options.token ? authHeaders(options.token) : { "Sec-Fetch-Site": "same-origin" }),
             ...(options.body ? { "Content-Type": "application/json" } : {}),
           },
           body: options.body ? JSON.stringify(options.body) : undefined,
@@ -3025,6 +3042,10 @@ test(
     });
 
     const app = express();
+    // The inquiry limiter is process-wide; a unique client address keeps this
+    // test independent from other tests that submit inquiries.
+    app.set("trust proxy", 1);
+    const clientAddress = `203.0.113.${(randomUUID().charCodeAt(0) % 200) + 1}`;
     app.use(express.json());
     const server = await registerRoutes(app);
 
@@ -3038,10 +3059,10 @@ test(
       const baseUrl = `http://127.0.0.1:${address.port}`;
       const invalidIdResponse = await fetch(`${baseUrl}/api/inquiries/not-an-uuid`, {
         headers: {
-          Authorization: `Bearer ${issueAuthToken(
+          ...authHeaders(issueAuthToken(
             { id: adminUserId, sessionVersion: 0 },
             process.env.SESSION_SECRET!,
-          )}`,
+          )),
         },
       });
       assert.equal(invalidIdResponse.status, 400);
@@ -3063,7 +3084,7 @@ test(
       };
       const missingConsentResponse = await fetch(`${baseUrl}/api/inquiries`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", "Sec-Fetch-Site": "same-origin", "X-Forwarded-For": clientAddress },
         body: JSON.stringify({
           category: "membership",
           name: "Missing Consent",
@@ -3076,7 +3097,7 @@ test(
 
       const falseConsentResponse = await fetch(`${baseUrl}/api/inquiries`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", "Sec-Fetch-Site": "same-origin", "X-Forwarded-For": clientAddress },
         body: JSON.stringify({
           ...requestBody,
           email: "false-consent@example.test",
@@ -3091,7 +3112,7 @@ test(
 
       const oldConsentResponse = await fetch(`${baseUrl}/api/inquiries`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", "Sec-Fetch-Site": "same-origin", "X-Forwarded-For": clientAddress },
         body: JSON.stringify({
           ...requestBody,
           email: "old-consent@example.test",
@@ -3108,7 +3129,7 @@ test(
       for (let index = 0; index < 6; index += 1) {
         responses.push(await fetch(`${baseUrl}/api/inquiries`, {
           method: "POST",
-          headers: { "Content-Type": "application/json" },
+          headers: { "Content-Type": "application/json", "Sec-Fetch-Site": "same-origin", "X-Forwarded-For": clientAddress },
           body: JSON.stringify(requestBody),
         }));
       }
@@ -3638,11 +3659,11 @@ test(
     ) =>
       fetch(`http://127.0.0.1:${(server.address() as any).port}${path}`, {
         method: options.method,
-        headers: { Authorization: `Bearer ${token}` },
+        headers: authHeaders(token),
         ...(options.body !== undefined
           ? {
               headers: {
-                Authorization: `Bearer ${token}`,
+                ...authHeaders(token),
                 "Content-Type": "application/json",
               },
               body: JSON.stringify(options.body),
@@ -5095,7 +5116,7 @@ test(
         const response = await fetch(`${baseUrl}${path}`, {
           method: options.method,
           headers: {
-            ...(options.token ? { Authorization: `Bearer ${options.token}` } : {}),
+            ...(options.token ? authHeaders(options.token) : { "Sec-Fetch-Site": "same-origin" }),
             ...(options.body ? { "Content-Type": "application/json" } : {}),
           },
           body: options.body ? JSON.stringify(options.body) : undefined,
@@ -5389,7 +5410,7 @@ test(
         const response = await fetch(`${baseUrl}${path}`, {
           method: options.method,
           headers: {
-            ...(options.token ? { Authorization: `Bearer ${options.token}` } : {}),
+            ...(options.token ? authHeaders(options.token) : { "Sec-Fetch-Site": "same-origin" }),
             ...(options.body ? { "Content-Type": "application/json" } : {}),
           },
           body: options.body ? JSON.stringify(options.body) : undefined,

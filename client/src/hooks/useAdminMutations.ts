@@ -1,11 +1,10 @@
 import { useMutation, useQueryClient } from '@tanstack/react-query';
 import { useToast } from '@/hooks/use-toast';
-import { useAuth } from '@/hooks/useAuth';
 import { apiRequest } from '@/lib/queryClient';
 import { createPost, updatePost, deletePost } from '@/lib/adminPostApi';
 import { mapNewsFormToPost, mapEventFormToPost, mapResourceFormToPost, type NewsFormData, type EventFormData, type ResourceFormData } from '@/lib/adminPostMappers';
 import type { MemberFormValues, NewsFormValues, EventFormValues, ResourceFormValues } from '@/components/admin/adminSchemas';
-import { NEWS_META_KEYS, EVENT_META_KEYS, RESOURCE_META_KEYS } from '@shared/postMetaKeys';
+import { NEWS_META_KEYS, EVENT_META_KEYS } from '@shared/postMetaKeys';
 import { eventDateTimeLocalToDate } from '@shared/eventDateTime';
 
 const invalidatePosts = (queryClient: ReturnType<typeof useQueryClient>) => {

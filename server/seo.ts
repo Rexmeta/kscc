@@ -82,10 +82,6 @@ function getTranslation(post: PostWithTranslations, locale: SeoLanguage) {
     || post.translations[0]
     || null;
 }
-function absoluteImageUrl(origin: string, image: string | null | undefined): string {
-  return publicUrl(origin, image) || absoluteUrl(origin, SITE_LOGO_PATH);
-}
-
 function getPostImage(post: PostWithTranslations): string | null {
   if (post.coverImage) return post.coverImage;
   const imageKey = post.postType === "news" ? "news.images" : "event.images";

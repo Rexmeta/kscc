@@ -1,4 +1,4 @@
-import { createContext, useContext, useState, useEffect, ReactNode } from 'react';
+import { createContext, useContext, useState, ReactNode } from 'react';
 import { Language, getCurrentLanguage, setLanguage as setI18nLanguage, initializeLanguage } from '@/lib/i18n';
 
 interface LanguageContextType {
