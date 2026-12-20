@@ -8,9 +8,6 @@ import {
   insertMemberSchema,
   insertInquirySchema,
   insertInquiryReplySchema,
-  insertPartnerSchema,
-  partnerUrlSchema,
-  updatePartnerSchema,
   insertOrganizationMemberSchema,
   inquiryCategorySchema,
   inquiryStatusSchema,
@@ -47,6 +44,7 @@ import {
   type AccountRole,
 } from "./storage";
 import postsRouter from "./routes/posts";
+import { registerPartnerRoutes } from "./routes/partners";
 import { registerSurveyRoutes } from "./routes/surveys";
 import { emailService } from "./email";
 import {
@@ -207,13 +205,6 @@ const passwordResetSchema = z.object({
   password: passwordSchema,
 }).strict();
 
-const partnerQuerySchema = paginatedCollectionQuerySchema.extend({
-  admin: z.enum(["true", "false"]).optional(),
-  search: z.string().trim().max(100).optional(),
-  category: z.enum(["sponsor", "partner", "government"]).optional(),
-  isActive: z.enum(["true", "false"]).optional(),
-}).strict();
-
 const inquiryIdSchema = z.string().uuid();
 
 const consentEvidenceSubjectQuerySchema = z.object({
@@ -275,7 +266,6 @@ const organizationMemberQuerySchema = z.object({
 }).strict();
 
 const organizationMemberIdSchema = z.string().uuid();
-const partnerIdSchema = z.string().uuid();
 const organizationMemberReorderSchema = z.object({
   category: organizationCategorySchema,
   memberIds: z.array(z.string().uuid()).min(1).max(200),
@@ -2532,118 +2522,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
     }
   });
 
-  // Partners routes
-  app.get("/api/partners", optionalAuthenticateToken, async (req, res) => {
-    try {
-      const parsedQuery = partnerQuerySchema.parse(req.query);
-      const isAdminRequested = parsedQuery.admin === "true";
-      const canManagePartners = req.user?.role === "admin"
-        || (req.user?.id ? await hasPermission(req.user.id, "partner.manage") : false);
-      if (isAdminRequested && !canManagePartners) {
-        return res.status(403).json({ message: "Admin access required" });
-      }
-
-      const result = await storage.getPartners({
-        active: isAdminRequested
-          ? parsedQuery.isActive === undefined ? undefined : parsedQuery.isActive === "true"
-          : true,
-        search: parsedQuery.search,
-        category: isAdminRequested ? parsedQuery.category : undefined,
-        limit: parsedQuery.limit,
-        offset: (parsedQuery.page - 1) * parsedQuery.limit,
-      });
-
-      // Do not let legacy rows with invalid links reach the public browser
-      // surface. New writes are validated by insert/updatePartnerSchema, but
-      // older data may predate that contract.
-      const responsePartners = isAdminRequested
-        ? result.partners
-        : result.partners
-          .filter((partner) => partnerUrlSchema.safeParse(partner.logo).success)
-          .map((partner) => ({
-            ...partner,
-            website: partner.website && partnerUrlSchema.safeParse(partner.website).success
-              ? partner.website
-              : null,
-          }));
-      res.json({
-        partners: responsePartners,
-        total: result.total,
-        page: parsedQuery.page,
-        totalPages: Math.ceil(result.total / parsedQuery.limit),
-      });
-    } catch (error) {
-      if (error instanceof z.ZodError) {
-        return res.status(400).json({ message: "Invalid partner query", errors: error.issues });
-      }
-      res.status(500).json({ message: "Internal server error" });
-    }
-  });
-
-  app.post("/api/partners", authenticateToken, requireAdminOrPermission("partner.manage"), async (req, res) => {
-    try {
-      const partnerData = insertPartnerSchema.parse(req.body);
-      const partner = await storage.createPartner(partnerData);
-      res.status(201).json(partner);
-    } catch (error) {
-      if (error instanceof z.ZodError) {
-        return res.status(400).json({ message: error.issues[0]?.message || "Invalid partner data" });
-      }
-      emitOperationalEvent("partner.operation", "error", {
-        correlationId: getCorrelationId(req),
-        operation: "create",
-        errorType: error instanceof Error ? error.name : "UnknownError",
-      });
-      res.status(500).json({ message: "Internal server error" });
-    }
-  });
-
-  app.put("/api/partners/:id", authenticateToken, requireAdminOrPermission("partner.manage"), async (req, res) => {
-    try {
-      const id = partnerIdSchema.parse(req.params.id);
-      const partner = await storage.getPartner(id);
-      if (!partner) {
-        return res.status(404).json({ message: "Partner not found" });
-      }
-      
-      const updateData = updatePartnerSchema.parse(req.body);
-      const updatedPartner = await storage.updatePartner(id, updateData);
-      res.json(updatedPartner);
-    } catch (error) {
-      if (error instanceof z.ZodError) {
-        return res.status(400).json({ message: error.issues[0]?.message || "Invalid partner data" });
-      }
-      emitOperationalEvent("partner.operation", "error", {
-        correlationId: getCorrelationId(req),
-        operation: "update",
-        errorType: error instanceof Error ? error.name : "UnknownError",
-      });
-      res.status(500).json({ message: "Internal server error" });
-    }
-  });
-
-  app.delete("/api/partners/:id", authenticateToken, requireAdminOrPermission("partner.manage"), async (req, res) => {
-    try {
-      const id = partnerIdSchema.parse(req.params.id);
-      const partner = await storage.getPartner(id);
-      if (!partner) {
-        return res.status(404).json({ message: "Partner not found" });
-      }
-      
-      await storage.deletePartner(id);
-      res.json({ message: "Partner deleted successfully" });
-    } catch (error) {
-      if (error instanceof z.ZodError) {
-        return res.status(400).json({ message: "Invalid partner ID" });
-      }
-      emitOperationalEvent("partner.operation", "error", {
-        correlationId: getCorrelationId(req),
-        operation: "delete",
-        errorType: error instanceof Error ? error.name : "UnknownError",
-      });
-      res.status(500).json({ message: "Internal server error" });
-    }
-  });
+  registerPartnerRoutes(app);
 
   // Organization Members routes
   app.get("/api/organization-members", optionalAuthenticateToken, async (req, res) => {
